@@ -1,0 +1,9 @@
+
+profile                            ppl    dppl%    top1%    |dnll|  K resc%  V resc%  overflow     min
+fp16                            6.6551   +0.000   100.00   0.00000    0.000    0.000         0     7.0
+K3/V3 rot l2 2.5% ctrK          6.6653   +0.152    95.26   0.11667    2.251    2.248         0     7.4
+K3/V3 rot no-rescue ctrK        6.8434   +2.829    92.78   0.18256    0.000    0.000         0     7.7
+K3lm/V3 rot l2 2.5% ctrK        6.6724   +0.259    95.59   0.11268    2.251    2.249         0     7.8
+K4/V3 rot no-rescue ctrK        6.6706   +0.232    95.76   0.10127    0.000    0.000         0     7.6
+
+wrote results/probe_ppl_ctr.csv

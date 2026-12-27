@@ -1,0 +1,59 @@
+=== start 17:04:24
+weights read per decode step: 2.491 GB; peak 153 GB/s
+cache                                 ctx step     median ms      p10      p90    tok/s    GB/s  speedup  ceiling
+filled fp16 to 4096 tokens: 7.6 s of GPU time
+filled k3-v3-rot-l2-2.5-ctrk to 4096 tokens: 7.5 s of GPU time
+filled k3-v3-rot-l2-5-int8-ctrk to 4096 tokens: 7.4 s of GPU time
+fp16                                 4096 decode      28.963   27.630   30.777     34.5   106.9    1.000    1.000
+fp16                                 4096 prefill   1393.367 1134.174 1516.510    367.5     0.0    1.000    0.000
+rescuekv k3-v3-rot-l2-2.5-ctrk       4096 decode      29.038   26.366   30.833     34.4    90.5    0.997    1.178
+rescuekv k3-v3-rot-l2-2.5-ctrk       4096 prefill   1443.824 1226.667 1575.773    354.6     0.0    0.965    0.000
+rescuekv k3-v3-rot-l2-5-int8-ctrk    4096 decode      29.346   27.038   31.025     34.1    89.6    0.987    1.178
+rescuekv k3-v3-rot-l2-5-int8-ctrk    4096 prefill   1460.947 1208.257 1514.982    350.5     0.0    0.954    0.000
+fp16, 64 tokens (reference)          4096 decode      24.059   22.144   25.076     41.6   103.9    0.000    0.000
+fp16, 64 tokens (reference)          4096 prefill   1087.141  918.225 1188.794    471.0     0.0    0.000    0.000
+filled fp16 to 8192 tokens: 22.2 s of GPU time
+filled k3-v3-rot-l2-2.5-ctrk to 8192 tokens: 22.3 s of GPU time
+filled k3-v3-rot-l2-5-int8-ctrk to 8192 tokens: 22.2 s of GPU time
+fp16                                 8192 decode      50.557   42.432   53.397     19.8    73.2    1.000    1.000
+fp16                                 8192 prefill   1630.136 1584.414 1678.918    314.1     0.0    1.000    0.000
+rescuekv k3-v3-rot-l2-2.5-ctrk       8192 decode      49.637   41.665   56.795     20.1    55.6    1.019    1.340
+rescuekv k3-v3-rot-l2-2.5-ctrk       8192 prefill   1724.058 1695.329 1770.839    297.0     0.0    0.946    0.000
+rescuekv k3-v3-rot-l2-5-int8-ctrk    8192 decode      49.629   41.929   56.095     20.1    55.6    1.019    1.340
+rescuekv k3-v3-rot-l2-5-int8-ctrk    8192 prefill   1692.402 1669.800 1830.996    302.5     0.0    0.963    0.000
+fp16, 64 tokens (reference)          8192 decode      34.758   30.221   39.455     28.8    71.9    0.000    0.000
+fp16, 64 tokens (reference)          8192 prefill   1070.651 1057.275 1094.559    478.2     0.0    0.000    0.000
+filled fp16 to 16384 tokens: 53.6 s of GPU time
+filled k3-v3-rot-l2-2.5-ctrk to 16384 tokens: 55.1 s of GPU time
+filled k3-v3-rot-l2-5-int8-ctrk to 16384 tokens: 63.6 s of GPU time
+fp16                                16384 decode      56.421   50.677  147.789     17.7    87.0    1.000    1.000
+fp16                                16384 prefill   2292.372 2061.498 3172.339    223.3     0.0    1.000    0.000
+rescuekv k3-v3-rot-l2-2.5-ctrk      16384 decode      57.899   50.928  150.870     17.3    52.2    0.974    1.623
+rescuekv k3-v3-rot-l2-2.5-ctrk      16384 prefill   2542.132 2311.935 3738.975    201.4     0.0    0.902    0.000
+rescuekv k3-v3-rot-l2-5-int8-ctrk   16384 decode      58.197   52.586  107.583     17.2    52.0    0.969    1.622
+rescuekv k3-v3-rot-l2-5-int8-ctrk   16384 prefill   2532.043 2297.153 3403.926    202.2     0.0    0.905    0.000
+fp16, 64 tokens (reference)         16384 decode      31.178   27.818   54.896     32.1    80.2    0.000    0.000
+fp16, 64 tokens (reference)         16384 prefill   1094.392 1020.833 1775.785    467.8     0.0    0.000    0.000
+filled fp16 to 32768 tokens: 135.5 s of GPU time
+filled k3-v3-rot-l2-2.5-ctrk to 32768 tokens: 144.7 s of GPU time
+filled k3-v3-rot-l2-5-int8-ctrk to 32768 tokens: 144.2 s of GPU time
+fp16                                32768 decode      77.704   76.067   86.900     12.9    94.2    1.000    1.000
+fp16                                32768 prefill   3176.822 3145.062 3270.916    161.2     0.0    1.000    0.000
+rescuekv k3-v3-rot-l2-2.5-ctrk      32768 decode      80.428   78.619   91.503     12.4    44.2    0.966    2.061
+rescuekv k3-v3-rot-l2-2.5-ctrk      32768 prefill   3593.540 3571.279 3631.385    142.5     0.0    0.884    0.000
+rescuekv k3-v3-rot-l2-5-int8-ctrk   32768 decode      82.873   79.936   92.423     12.1    42.9    0.938    2.060
+rescuekv k3-v3-rot-l2-5-int8-ctrk   32768 prefill   3561.076 3542.089 3583.928    143.8     0.0    0.892    0.000
+fp16, 64 tokens (reference)         32768 decode      28.907   28.354   32.715     34.6    86.5    0.000    0.000
+fp16, 64 tokens (reference)         32768 prefill   1029.218 1022.050 1043.955    497.5     0.0    0.000    0.000
+filled fp16 to 65536 tokens: 419.4 s of GPU time
+filled k3-v3-rot-l2-2.5-ctrk to 65536 tokens: 453.0 s of GPU time
+filled k3-v3-rot-l2-5-int8-ctrk to 65536 tokens: 463.2 s of GPU time
+fp16                                65536 decode     118.607  114.685  124.829      8.4   102.5    1.000    1.000
+fp16                                65536 prefill   5410.920 5374.490 5719.400     94.6     0.0    1.000    0.000
+rescuekv k3-v3-rot-l2-2.5-ctrk      65536 decode     126.724  123.382  134.270      7.9    36.4    0.936    2.637
+rescuekv k3-v3-rot-l2-2.5-ctrk      65536 prefill   6127.063 6091.066 6260.142     83.6     0.0    0.883    0.000
+rescuekv k3-v3-rot-l2-5-int8-ctrk   65536 decode     128.433  126.272  141.269      7.8    35.9    0.923    2.635
+rescuekv k3-v3-rot-l2-5-int8-ctrk   65536 prefill   6091.590 6058.205 6204.082     84.1     0.0    0.888    0.000
+fp16, 64 tokens (reference)         65536 decode      27.611   26.914   31.539     36.2    90.6    0.000    0.000
+fp16, 64 tokens (reference)         65536 prefill   1025.250  999.048 1037.662    499.4     0.0    0.000    0.000
+=== end 17:58:00: exit 0

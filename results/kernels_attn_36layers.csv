@@ -1,0 +1,29 @@
+# rescuekv_kernels attn, 2026-12-27T16:33:29
+# device Apple M5
+# conditions at start: power AC Power, low power mode off, thermal state nominal, idle sleep blocked and display kept on
+# 36 layer(s), 32 query heads, 8 KV heads, head dim 128, synthetic activations
+# forward: GPU ms of one forward of `chunk` tokens on a cache holding `ctx` tokens (append, attention, the seal when due); seal: the seal alone in its own command buffer (chunk 512: 16 blocks per head; chunk 1: the decode step that completes a block, 1 block per head)
+# median of 20 runs after 3 warm-up rounds, configurations alternating in a rotating order
+# decode rows: bytes_read = cache bytes holding tokens; GB/s = bytes_read / median; peak 153 GB/s
+cache,profile,ctx,chunk,what,median_ms,p10_ms,p90_ms,runs,bytes_read,gb_per_s,pct_of_peak,alloc_bytes,used_bytes,k_rescued_pct,v_rescued_pct,overflow,thermal
+fp16,fp16,16384,1,forward,20.10725,19.99500,20.48221,20,2415919104,120.15,78.5,2500853760,2415919104,0.000,0.000,0,fair
+rescuekv,k3-v3-rot-l2-2.5-ctrk,16384,1,forward,14.87125,14.72804,15.33746,20,532423424,35.80,23.4,564413568,532423424,2.253,2.261,0,fair
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,16384,1,forward,15.34625,15.22696,15.55596,20,533100460,34.74,22.7,565380224,533100460,4.507,4.491,0,fair
+rescuekv,k3-v3-rot-l2-2.5-ctrk,16384,512,seal,1.37762,1.23029,1.69333,20,0,0.00,0.0,564413568,532423424,2.252,2.260,0,fair
+rescuekv,k3-v3-rot-l2-2.5-ctrk,16384,1,seal,0.21667,0.20217,0.40092,20,0,0.00,0.0,564413568,532423424,2.252,2.260,0,fair
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,16384,512,seal,1.41729,1.28829,1.59604,20,0,0.00,0.0,565380224,533100460,4.507,4.491,0,fair
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,16384,1,seal,0.25208,0.24196,0.28183,20,0,0.00,0.0,565380224,533100460,4.507,4.491,0,fair
+fp16,fp16,32768,1,forward,44.32871,41.73337,49.85638,20,4831838208,109.00,71.2,4916772864,4831838208,0.000,0.000,0,fair
+rescuekv,k3-v3-rot-l2-2.5-ctrk,32768,1,forward,43.55654,39.66550,50.80767,20,1060872704,24.36,15.9,1099023488,1060872704,2.247,2.254,0,fair
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,32768,1,forward,45.68762,42.25012,53.60425,20,1062488356,23.26,15.2,1100940416,1062488356,4.502,4.494,0,fair
+rescuekv,k3-v3-rot-l2-2.5-ctrk,32768,512,seal,1.72679,1.69150,2.01467,20,0,0.00,0.0,1099023488,1060872704,2.247,2.254,0,fair
+rescuekv,k3-v3-rot-l2-2.5-ctrk,32768,1,seal,0.26458,0.22871,0.34592,20,0,0.00,0.0,1099023488,1060872704,2.247,2.254,0,fair
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,32768,512,seal,1.76858,1.74904,1.83400,20,0,0.00,0.0,1100940416,1062488356,4.502,4.494,0,fair
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,32768,1,seal,0.31262,0.26454,0.35025,20,0,0.00,0.0,1100940416,1062488356,4.502,4.494,0,fair
+fp16,fp16,65536,1,forward,89.11212,85.14700,96.47100,20,9663676416,108.44,70.9,9748611072,9663676416,0.000,0.000,0,fair
+rescuekv,k3-v3-rot-l2-2.5-ctrk,65536,1,forward,89.45158,85.54475,97.59196,20,2117970688,23.68,15.5,2168243328,2117970688,2.248,2.251,0,fair
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,65536,1,forward,94.16529,90.41017,102.82846,20,2121342538,22.53,14.7,2172060800,2121342538,4.501,4.497,0,fair
+rescuekv,k3-v3-rot-l2-2.5-ctrk,65536,512,seal,1.74071,1.72079,1.81446,20,0,0.00,0.0,2168243328,2117970688,2.248,2.251,0,fair
+rescuekv,k3-v3-rot-l2-2.5-ctrk,65536,1,seal,0.26579,0.25371,0.52488,20,0,0.00,0.0,2168243328,2117970688,2.248,2.251,0,fair
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,65536,512,seal,1.80100,1.76479,2.04696,20,0,0.00,0.0,2172060800,2121342538,4.501,4.497,0,fair
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,65536,1,seal,0.32408,0.28654,0.59146,20,0,0.00,0.0,2172060800,2121342538,4.501,4.497,0,fair

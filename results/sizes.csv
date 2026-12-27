@@ -1,0 +1,23 @@
+# rescuekv_kernels sizes, 2026-12-27T15:51:13
+# device Apple M5
+# model /Users/soumyadeepdas/.ollama/models/blobs/sha256-85e4a5b7b8ef0e48af0e8658f5aaab9c2324c76c1641493f4d1e25fce54b18b9, layers 36, embd 2560, heads 32, kv heads 8, head dim 128, ffn 9728, vocab 151936, trained ctx 262144, rope base 5000000, eps 1e-06, tied output
+# alloc_bytes: allocatedSize() of every buffer of the cache (codes, scales, directory, pool, hot window, prefill scratch for 512-token chunks, counters, thresholds, Key means); spec_ratio: 16 / (b + 16/128 + 64/(32*128) + pool bits), averaged over K and V, without the hot window
+cache,profile,ctx,alloc_bytes,ratio_vs_fp16,spec_ratio
+fp16,fp16,16384,2415919104,1.0000,1.0000
+rescuekv,k3-v3-rot-l2-2.5-ctrk,16384,545571968,4.4282,4.5190
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,16384,546522240,4.4205,4.5110
+rescuekv,k3-v3-rot-l2-5-ctrk,16384,605848704,3.9877,4.0603
+rescuekv,k3-v3-rot-l2-10-ctrk,16384,726418560,3.3258,3.3751
+rescuekv,k4-v3-rot-l2-2-ctrk,16384,608879744,3.9678,4.0398
+fp16,fp16,32768,4831838208,1.0000,1.0000
+rescuekv,k3-v3-rot-l2-2.5-ctrk,32768,1080198272,4.4731,4.5190
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,32768,1082082432,4.4653,4.5110
+rescuekv,k3-v3-rot-l2-5-ctrk,32768,1200866432,4.0236,4.0603
+rescuekv,k3-v3-rot-l2-10-ctrk,32768,1442219136,3.3503,3.3751
+rescuekv,k4-v3-rot-l2-2-ctrk,32768,1206895744,4.0035,4.0398
+fp16,fp16,65536,9663676416,1.0000,1.0000
+rescuekv,k3-v3-rot-l2-2.5-ctrk,65536,2149418112,4.4960,4.5190
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,65536,2153202816,4.4880,4.5110
+rescuekv,k3-v3-rot-l2-5-ctrk,65536,2390901888,4.0419,4.0603
+rescuekv,k3-v3-rot-l2-10-ctrk,65536,2873853056,3.3626,3.3751
+rescuekv,k4-v3-rot-l2-2-ctrk,65536,2402976896,4.0215,4.0398

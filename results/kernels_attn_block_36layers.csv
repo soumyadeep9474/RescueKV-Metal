@@ -1,0 +1,29 @@
+# rescuekv_kernels attn, 2026-12-27T19:55:32
+# device Apple M5
+# conditions at start: power AC Power, low power mode off, thermal state nominal, idle sleep blocked and display kept on
+# 36 layer(s), 32 query heads, 8 KV heads, head dim 128, synthetic activations, 64 decode partials
+# forward: GPU ms of one forward of `chunk` tokens on a cache holding `ctx` tokens (append, attention, the seal when due); seal: the seal alone in its own command buffer (chunk 512: 16 blocks per head; chunk 1: the decode step that completes a block, 1 block per head)
+# median of 20 runs after 3 warm-up rounds, configurations alternating in a rotating order
+# decode rows: bytes_read = cache bytes holding tokens; GB/s = bytes_read / median; peak 153 GB/s
+cache,profile,ctx,chunk,what,median_ms,p10_ms,p90_ms,runs,bytes_read,gb_per_s,pct_of_peak,alloc_bytes,used_bytes,k_rescued_pct,v_rescued_pct,overflow,thermal
+fp16,fp16,16384,1,forward,20.23975,20.03075,20.67033,20,2415919104,119.37,78.0,2500853760,2415919104,0.000,0.000,0,nominal
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,16384,1,forward,9.25996,9.24292,9.40375,20,533100460,57.57,37.6,565380224,533100460,4.507,4.491,0,nominal
+rescuekv,k3-v3-rot-l2-5-int8-ctrk@tok,16384,1,forward,15.56762,15.40683,15.90625,20,533100460,34.24,22.4,565380224,533100460,4.507,4.491,0,nominal
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,16384,512,seal,1.31067,1.28721,1.66150,20,0,0.00,0.0,565380224,533100460,4.507,4.491,0,fair
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,16384,1,seal,0.20079,0.19837,0.35096,20,0,0.00,0.0,565380224,533100460,4.507,4.491,0,fair
+rescuekv,k3-v3-rot-l2-5-int8-ctrk@tok,16384,512,seal,1.29933,1.28383,1.50946,20,0,0.00,0.0,565380224,533100460,4.507,4.491,0,fair
+rescuekv,k3-v3-rot-l2-5-int8-ctrk@tok,16384,1,seal,0.20763,0.20583,0.33942,20,0,0.00,0.0,565380224,533100460,4.507,4.491,0,fair
+fp16,fp16,32768,1,forward,41.68475,40.99821,44.16046,20,4831838208,115.91,75.8,4916772864,4831838208,0.000,0.000,0,fair
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,32768,1,forward,23.71708,21.56696,25.94163,20,1062488356,44.80,29.3,1100940416,1062488356,4.502,4.494,0,fair
+rescuekv,k3-v3-rot-l2-5-int8-ctrk@tok,32768,1,forward,44.29008,40.44446,48.15454,20,1062488356,23.99,15.7,1100940416,1062488356,4.502,4.494,0,fair
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,32768,512,seal,1.73354,1.70333,1.78654,20,0,0.00,0.0,1100940416,1062488356,4.502,4.494,0,fair
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,32768,1,seal,0.29912,0.23104,0.33808,20,0,0.00,0.0,1100940416,1062488356,4.502,4.494,0,fair
+rescuekv,k3-v3-rot-l2-5-int8-ctrk@tok,32768,512,seal,1.80433,1.68658,2.37979,20,0,0.00,0.0,1100940416,1062488356,4.502,4.494,0,fair
+rescuekv,k3-v3-rot-l2-5-int8-ctrk@tok,32768,1,seal,0.27096,0.24146,0.37387,20,0,0.00,0.0,1100940416,1062488356,4.502,4.494,0,fair
+fp16,fp16,65536,1,forward,87.89975,82.15425,105.45546,20,9663676416,109.94,71.9,9748611072,9663676416,0.000,0.000,0,fair
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,65536,1,forward,50.90712,44.18075,60.98538,20,2121342538,41.67,27.2,2172060800,2121342538,4.501,4.497,0,fair
+rescuekv,k3-v3-rot-l2-5-int8-ctrk@tok,65536,1,forward,92.75479,85.47262,117.59371,20,2121342538,22.87,14.9,2172060800,2121342538,4.501,4.497,0,fair
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,65536,512,seal,2.17067,1.80158,2.59304,20,0,0.00,0.0,2172060800,2121342538,4.501,4.497,0,fair
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,65536,1,seal,0.30633,0.26671,0.33775,20,0,0.00,0.0,2172060800,2121342538,4.501,4.497,0,fair
+rescuekv,k3-v3-rot-l2-5-int8-ctrk@tok,65536,512,seal,2.23904,1.81275,2.78192,20,0,0.00,0.0,2172060800,2121342538,4.501,4.497,0,fair
+rescuekv,k3-v3-rot-l2-5-int8-ctrk@tok,65536,1,seal,0.31883,0.30017,0.44067,20,0,0.00,0.0,2172060800,2121342538,4.501,4.497,0,fair

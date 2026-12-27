@@ -1,0 +1,12 @@
+# rescuekv_kernels attn, 2026-12-27T17:01:45
+# device Apple M5
+# conditions at start: power AC Power, low power mode off, thermal state fair, idle sleep blocked and display kept on
+# 36 layer(s), 32 query heads, 8 KV heads, head dim 128, synthetic activations
+# forward: GPU ms of one forward of `chunk` tokens on a cache holding `ctx` tokens (append, attention, the seal when due); seal: the seal alone in its own command buffer (chunk 512: 16 blocks per head; chunk 1: the decode step that completes a block, 1 block per head)
+# median of 20 runs after 3 warm-up rounds, configurations alternating in a rotating order
+# decode rows: bytes_read = cache bytes holding tokens; GB/s = bytes_read / median; peak 153 GB/s
+cache,profile,ctx,chunk,what,median_ms,p10_ms,p90_ms,runs,bytes_read,gb_per_s,pct_of_peak,alloc_bytes,used_bytes,k_rescued_pct,v_rescued_pct,overflow,thermal
+fp16,fp16,16384,1,forward,20.82704,20.60650,21.27546,20,2415919104,116.00,75.8,2500853760,2415919104,0.000,0.000,0,fair
+rescuekv,k3-v3-rot-l2-2.5-ctrk,16384,1,forward,18.65663,16.75788,20.03700,20,532423424,28.54,18.7,564413568,532423424,2.253,2.261,0,fair
+rescuekv,k3-v3-rot-l2-2.5-ctrk,16384,512,seal,1.60829,1.58142,1.71846,20,0,0.00,0.0,564413568,532423424,2.252,2.260,0,fair
+rescuekv,k3-v3-rot-l2-2.5-ctrk,16384,1,seal,0.22733,0.22062,0.26346,20,0,0.00,0.0,564413568,532423424,2.252,2.260,0,fair

@@ -1,0 +1,7 @@
+# rescuekv_eval summary of results/eval_tasks.csv, 2026-12-27T13:06:41
+# lost = FP16 right and the profile wrong; gained = the reverse; delta in points; gate: delta >= -3 points
+ctx,task,config,paired,fp16_correct,config_correct,fp16_acc_pct,config_acc_pct,delta_points,lost,gained,mcnemar_p,within_3_points
+16384,multihop,k3-v3-rot-l2-2.5-ctrk,50,50,50,100.0,100.0,0.0,0,0,1.0000,yes
+16384,multineedle,k3-v3-rot-l2-2.5-ctrk,50,50,50,100.0,100.0,0.0,0,0,1.0000,yes
+32768,multihop,k3-v3-rot-l2-2.5-ctrk,50,48,45,96.0,90.0,-6.0,4,1,0.3750,no
+32768,multineedle,k3-v3-rot-l2-2.5-ctrk,50,50,50,100.0,100.0,0.0,0,0,1.0000,yes

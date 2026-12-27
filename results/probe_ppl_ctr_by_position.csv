@@ -1,0 +1,46 @@
+# created 2026-12-27T00:24:14
+# model /Users/soumyadeepdas/.ollama/models/blobs/sha256-85e4a5b7b8ef0e48af0e8658f5aaab9c2324c76c1641493f4d1e25fce54b18b9 (Qwen3 4B Instruct 2507)
+# text build/data/zshall.txt sha256 e7f50da3156d389bc07febd72a80aa6c488473c7b41a4f0a66a71cf434addd7d, first 32768 tokens
+# one context of 32768 tokens, prefilled in chunks of 32; every token after the first is scored
+# fake quantization: sealed blocks are quantized and reconstructed inside the FP16 cache; the newest 32-63 tokens stay exact
+profile,first_token,last_token,ppl
+fp16,1,4096,6.841728
+fp16,4097,8192,6.341228
+fp16,8193,12288,7.588386
+fp16,12289,16384,6.254886
+fp16,16385,20480,7.440654
+fp16,20481,24576,4.656741
+fp16,24577,28672,7.046825
+fp16,28673,32767,7.653560
+K3/V3 rot l2 2.5% ctrK,1,4096,6.829289
+K3/V3 rot l2 2.5% ctrK,4097,8192,6.343114
+K3/V3 rot l2 2.5% ctrK,8193,12288,7.594977
+K3/V3 rot l2 2.5% ctrK,12289,16384,6.281884
+K3/V3 rot l2 2.5% ctrK,16385,20480,7.409033
+K3/V3 rot l2 2.5% ctrK,20481,24576,4.673408
+K3/V3 rot l2 2.5% ctrK,24577,28672,7.086534
+K3/V3 rot l2 2.5% ctrK,28673,32767,7.681175
+K3/V3 rot no-rescue ctrK,1,4096,6.967560
+K3/V3 rot no-rescue ctrK,4097,8192,6.465449
+K3/V3 rot no-rescue ctrK,8193,12288,7.873799
+K3/V3 rot no-rescue ctrK,12289,16384,6.423929
+K3/V3 rot no-rescue ctrK,16385,20480,7.624792
+K3/V3 rot no-rescue ctrK,20481,24576,4.808026
+K3/V3 rot no-rescue ctrK,24577,28672,7.300428
+K3/V3 rot no-rescue ctrK,28673,32767,7.887955
+K3lm/V3 rot l2 2.5% ctrK,1,4096,6.817851
+K3lm/V3 rot l2 2.5% ctrK,4097,8192,6.360625
+K3lm/V3 rot l2 2.5% ctrK,8193,12288,7.609199
+K3lm/V3 rot l2 2.5% ctrK,12289,16384,6.290207
+K3lm/V3 rot l2 2.5% ctrK,16385,20480,7.431562
+K3lm/V3 rot l2 2.5% ctrK,20481,24576,4.690646
+K3lm/V3 rot l2 2.5% ctrK,24577,28672,7.074480
+K3lm/V3 rot l2 2.5% ctrK,28673,32767,7.675284
+K4/V3 rot no-rescue ctrK,1,4096,6.867815
+K4/V3 rot no-rescue ctrK,4097,8192,6.367675
+K4/V3 rot no-rescue ctrK,8193,12288,7.661057
+K4/V3 rot no-rescue ctrK,12289,16384,6.229780
+K4/V3 rot no-rescue ctrK,16385,20480,7.432733
+K4/V3 rot no-rescue ctrK,20481,24576,4.666789
+K4/V3 rot no-rescue ctrK,24577,28672,7.046986
+K4/V3 rot no-rescue ctrK,28673,32767,7.684132

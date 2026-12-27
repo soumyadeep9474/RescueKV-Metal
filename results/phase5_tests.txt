@@ -1,0 +1,98 @@
+# Phase 5 gate: ./build/rescuekv_tests seal  (this copy: run with MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1, 2026-12-27 01:47)
+[ RUN  ] seal.append_rotates
+    rotated, ring: K/V rows not bit-equal to the CPU 0
+    rotated, ring: max rel L2 of the query vs CPU 0
+    rotated, scratch: K/V rows not bit-equal to the CPU 0
+    rotated, scratch: max rel L2 of the query vs CPU 0
+    plain, ring: K/V rows not bit-equal to the CPU 0
+    plain, ring: max rel L2 of the query vs CPU  0
+    plain, scratch: K/V rows not bit-equal to the CPU 0
+    plain, scratch: max rel L2 of the query vs CPU 0
+[  OK  ] seal.append_rotates (141 ms)
+[ RUN  ] seal.matches_reference
+    K3/V3 ctrK l2 (chosen) K: codes equal to the CPU (share) 1
+    K3/V3 ctrK l2 (chosen) K: rescued tokens     494
+    K3/V3 ctrK l2 (chosen) K: decisions differing within 2% of tau 0
+    K3/V3 ctrK l2 (chosen) V: codes equal to the CPU (share) 1
+    K3/V3 ctrK l2 (chosen) V: rescued tokens     492
+    K3/V3 ctrK l2 (chosen) V: decisions differing within 2% of tau 1
+    K3/V3 ctrK l2, 32x1 K: codes equal to the CPU (share) 1
+    K3/V3 ctrK l2, 32x1 K: rescued tokens        495
+    K3/V3 ctrK l2, 32x1 K: decisions differing within 2% of tau 1
+    K3/V3 ctrK l2, 32x1 V: codes equal to the CPU (share) 1
+    K3/V3 ctrK l2, 32x1 V: rescued tokens        491
+    K3/V3 ctrK l2, 32x1 V: decisions differing within 2% of tau 1
+    K3/V3 l2 K: codes equal to the CPU (share)   1
+    K3/V3 l2 K: rescued tokens                   492
+    K3/V3 l2 K: decisions differing within 2% of tau 1
+    K3/V3 l2 V: codes equal to the CPU (share)   1
+    K3/V3 l2 V: rescued tokens                   495
+    K3/V3 l2 V: decisions differing within 2% of tau 0
+    K3/V3 Lloyd-Max ctrK l2 K: codes equal to the CPU (share) 1
+    K3/V3 Lloyd-Max ctrK l2 K: rescued tokens    498
+    K3/V3 Lloyd-Max ctrK l2 K: decisions differing within 2% of tau 1
+    K3/V3 Lloyd-Max ctrK l2 V: codes equal to the CPU (share) 1
+    K3/V3 Lloyd-Max ctrK l2 V: rescued tokens    497
+    K3/V3 Lloyd-Max ctrK l2 V: decisions differing within 2% of tau 1
+    K4/V3 ctrK l2 K: codes equal to the CPU (share) 1
+    K4/V3 ctrK l2 K: rescued tokens              498
+    K4/V3 ctrK l2 K: decisions differing within 2% of tau 1
+    K4/V3 ctrK l2 V: codes equal to the CPU (share) 1
+    K4/V3 ctrK l2 V: rescued tokens              496
+    K4/V3 ctrK l2 V: decisions differing within 2% of tau 1
+    K8/V3 l2 K: codes equal to the CPU (share)   0.999996
+    K8/V3 l2 K: rescued tokens                   489
+    K8/V3 l2 K: decisions differing within 2% of tau 4
+    K8/V3 l2 V: codes equal to the CPU (share)   1
+    K8/V3 l2 V: rescued tokens                   491
+    K8/V3 l2 V: decisions differing within 2% of tau 1
+    K3/V3 ctrK small-norm K: codes equal to the CPU (share) 1
+    K3/V3 ctrK small-norm K: rescued tokens      494
+    K3/V3 ctrK small-norm K: decisions differing within 2% of tau 0
+    K3/V3 ctrK small-norm V: codes equal to the CPU (share) 1
+    K3/V3 ctrK random K: codes equal to the CPU (share) 1
+    K3/V3 ctrK random K: rescued tokens          475
+    K3/V3 ctrK random K: decisions differing within 2% of tau 0
+    K3/V3 ctrK random V: codes equal to the CPU (share) 1
+    K3/V3 ctrK no rescue K: codes equal to the CPU (share) 1
+    K3/V3 ctrK no rescue K: rescued tokens       0
+    K3/V3 ctrK no rescue K: decisions differing within 2% of tau 0
+    K3/V3 ctrK no rescue V: codes equal to the CPU (share) 1
+    all configurations: share of codes equal to the CPU 1
+[  OK  ] seal.matches_reference (1458 ms)
+[ RUN  ] seal.overflow_stays_in_bounds
+    8x4 K: overflow counter                      924
+    8x4 K: mask bits set                         100
+    8x4 V: overflow counter                      924
+    8x4 V: mask bits set                         100
+    8x4: guard bytes intact (1 = yes)            1
+    32x1 K: overflow counter                     924
+    32x1 K: mask bits set                        100
+    32x1 V: overflow counter                     924
+    32x1 V: mask bits set                        100
+    32x1: guard bytes intact (1 = yes)           1
+[  OK  ] seal.overflow_stays_in_bounds (8 ms)
+[ RUN  ] seal.stats_only_writes_nothing_else
+    codes, scales, directory and pool untouched (1 = yes) 1
+[  OK  ] seal.stats_only_writes_nothing_else (76 ms)
+[ RUN  ] seal.cache_flow_is_deterministic
+    tokens in the schedule                       2188
+    forwards                                     124
+    sealed tokens per head                       2144
+    pool rows per layer and stream               813
+    Key mean: max |GPU - CPU| / max |mean|       0
+    hot-window elements not equal to the stored vector 0
+    rescued elements not equal to the stored vector 0
+    quantized vectors off the CPU by > 1e-6 rel  15
+    decisions differing within 2% of tau         0
+    decisions differing farther from tau         0
+    K: triggered rescues, share of non-sink tokens 0.0144413
+    V: triggered rescues, share of non-sink tokens 0.0134351
+    overflow, K + V                              0
+    runs with identical looked-up contents (of 50) 50
+[  OK  ] seal.cache_flow_is_deterministic (6275 ms)
+[ RUN  ] seal.seal_time
+    seal of 512 tokens x 8 heads x K+V, 8x4, median GPU ms 0.396583
+    seal of 512 tokens x 8 heads x K+V, 32x1, median GPU ms 0.128875
+[  OK  ] seal.seal_time (66 ms)
+24 tests, 0 failed

@@ -1,0 +1,11 @@
+# created 2026-12-26T23:53:36
+# model /Users/soumyadeepdas/.ollama/models/blobs/sha256-85e4a5b7b8ef0e48af0e8658f5aaab9c2324c76c1641493f4d1e25fce54b18b9 (Qwen3 4B Instruct 2507)
+# text build/data/zshall.txt sha256 e7f50da3156d389bc07febd72a80aa6c488473c7b41a4f0a66a71cf434addd7d, first 32768 tokens
+# one context of 32768 tokens, prefilled in chunks of 32; every token after the first is scored
+# fake quantization: sealed blocks are quantized and reconstructed inside the FP16 cache; the newest 32-63 tokens stay exact
+profile,tokens_scored,ppl,delta_ppl_pct,top1_agree_pct,mean_abs_dnll,k_rescued_pct,v_rescued_pct,k_overflow,v_overflow,wall_s,gpu_s
+fp16,32767,6.655113,0.0000,100.0000,0.000000,0.0000,0.0000,0,0,420.6,416.7
+K4/V3 rot no-rescue,32767,6.805230,2.2557,91.4945,0.219352,0.0000,0.0000,0,0,426.0,422.2
+K4/V3 rot l2 5%,32767,6.810398,2.3333,91.7936,0.209001,4.4994,4.4982,0,0,449.9,445.9
+K4/V3 rot l2 2.5% ctrK,32767,6.651596,-0.0528,97.2839,0.063994,2.2513,2.2484,0,0,481.5,443.3
+K4lm/V3 rot l2 2.5%,32767,6.724976,1.0498,93.2920,0.170872,2.2491,2.2489,0,0,464.3,460.4

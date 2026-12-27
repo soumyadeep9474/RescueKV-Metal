@@ -1,0 +1,16 @@
+# variant: each halving step its own template instantiation (constant trip counts): the score array in registers
+# rescuekv_kernels attn, 2026-12-27T19:42:12
+# device Apple M5
+# conditions at start: power AC Power, low power mode off, thermal state nominal, idle sleep blocked and display kept on
+# 1 layer(s), 32 query heads, 8 KV heads, head dim 128, synthetic activations
+# forward: GPU ms of one forward of `chunk` tokens on a cache holding `ctx` tokens (append, attention, the seal when due); seal: the seal alone in its own command buffer (chunk 512: 16 blocks per head; chunk 1: the decode step that completes a block, 1 block per head)
+# median of 30 runs after 3 warm-up rounds, configurations alternating in a rotating order
+# decode rows: bytes_read = cache bytes holding tokens; GB/s = bytes_read / median; peak 153 GB/s
+cache,profile,ctx,chunk,what,median_ms,p10_ms,p90_ms,runs,bytes_read,gb_per_s,pct_of_peak,alloc_bytes,used_bytes,k_rescued_pct,v_rescued_pct,overflow,thermal
+fp16,fp16,32768,1,forward,1.10050,1.09012,1.11038,30,134217728,121.96,79.7,136577024,134217728,0.000,0.000,0,nominal
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,32768,1,forward,0.72162,0.71642,0.72637,30,29509196,40.89,26.7,32936512,29509196,4.498,4.485,0,nominal
+rescuekv,k3-v3-rot-l2-5-int8-ctrk@tok,32768,1,forward,0.91287,0.80975,0.93287,30,29509196,32.33,21.1,32936512,29509196,4.498,4.485,0,nominal
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,32768,512,seal,0.03550,0.03488,0.04500,30,0,0.00,0.0,32936512,29509196,4.497,4.484,0,nominal
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,32768,1,seal,0.00562,0.00550,0.00571,30,0,0.00,0.0,32936512,29509196,4.497,4.484,0,nominal
+rescuekv,k3-v3-rot-l2-5-int8-ctrk@tok,32768,512,seal,0.03592,0.03525,0.04300,30,0,0.00,0.0,32936512,29509196,4.497,4.484,0,nominal
+rescuekv,k3-v3-rot-l2-5-int8-ctrk@tok,32768,1,seal,0.00575,0.00562,0.00604,30,0,0.00,0.0,32936512,29509196,4.497,4.484,0,nominal

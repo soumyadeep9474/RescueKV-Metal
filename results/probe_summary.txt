@@ -1,0 +1,58 @@
+RescueKV-Metal, phase 4 probe: choice of profile
+================================================
+
+Model   Qwen3 4B Instruct 2507, Q4_K_M (Ollama blob sha256-85e4a5b7b8ef0e48af0e8658f5aaab9c2324c76c1641493f4d1e25fce54b18b9)
+Text    MANWIDTH=80 man zshall | col -b, sha256 e7f50da3156d389bc07febd72a80aa6c488473c7b41a4f0a66a71cf434addd7d
+Method  One context of 32,768 tokens, prefilled in 32-token chunks; all 32,767 next tokens scored.
+        Fake quantization: every block of 32 tokens that leaves the hot window (the newest 32-63 tokens
+        stay exact) is quantized and reconstructed inside the FP16 cache, unless rescued. Rescue: the
+        32 sinks always; L2 trigger with a per-layer, per-stream tau from the seal histograms, paced to
+        90% of a pool of 2.5% x heads x capacity. Pool overflow is 0 in every row below.
+Target  At most 1% higher perplexity than FP16 (section 9).
+
+Profiles in the order of the spec (first passing one wins)
+profile                              ppl     vs FP16   top-1 agree  mean |dNLL|   passes
+FP16                                 6.6551   -          -            -           -
+1  K3/V3, no rotation, L2 2.5%       3421.0   +51304%    4.62%        6.363       no
+2  K3/V3, rotation, L2 2.5%          8.0907   +21.57%    83.16%       0.478       no
+3  K4/V3, rotation, L2 2.5%          6.8072   +2.29%     91.87%       0.208       no
+4  K8/V3, rotation, L2 2.5%          6.6382   -0.25%     98.21%       0.040       yes  <- the spec's rule picks this
+
+Diagnostics (same text and method)
+K4/V3, rotation, no rescue           6.8052   +2.26%     91.49%       0.219
+K4/V3, rotation, L2 5%               6.8104   +2.33%     91.79%       0.209
+K4/V3 Lloyd-Max K, rotation, L2 2.5% 6.7250   +1.05%     93.29%       0.171
+Key centering (not in the spec: subtract a per-head mean of the first tokens from every Key before
+rotating and quantizing; the mean is added back, so attention sees the same values):
+K3/V3, rotation, L2 2.5%, centered K 6.6653   +0.15%     95.26%       0.117   passes
+K3/V3, rotation, no rescue, cent. K  6.8434   +2.83%     92.78%       0.183
+K3/V3 Lloyd-Max K, L2 2.5%, cent. K  6.6724   +0.26%     95.59%       0.113   passes
+K4/V3, rotation, L2 2.5%, centered K 6.6516   -0.05%     97.28%       0.064   passes
+K4/V3, rotation, no rescue, cent. K  6.6706   +0.23%     95.76%       0.101   passes
+
+What the 8,192-token dump shows (results/probe_stats.txt, means over 36 layers)
+                                  Keys                 Values
+top-4 coordinates' energy share   0.54 (0.99 layer 0)  0.25
+  after rotation                  0.17                 0.19
+top-4 channels' share of a head   0.46                 0.13
+norm p1 / p50 / p99               21.9 / 30.4 / 40.4   5.3 / 10.1 / 20.8
+3-bit rel. error, no rotation     uniform 0.53, Lloyd-Max 0.49, affine 0.37    uniform 0.23
+3-bit rel. error, rotation        uniform 0.18, Lloyd-Max 0.18, affine 0.20    uniform 0.19
+4-bit / 8-bit, rotation           0.101 / 0.0089                               0.104 / 0.0089
+attention-output change, 3-bit    K only 0.345, V only 0.123, both 0.374 (rotation)
+                                  K only 1.710, V only 0.237, both 1.664 (no rotation)
+
+Reading
+- 3-bit Keys break this model, even with rotation and rescue (+21.6%). Values tolerate 3 bits.
+- Keys share a large per-head component (fixed outlier channels, 46% of the energy in 4 channels).
+  A per-vector scale spends its levels on that shared part. Subtracting a per-head mean first is what
+  makes 3- and 4-bit Keys work; rotation alone brings the relative error to the Gaussian 0.18 but
+  that is still too much for the scores.
+- Without centering, L2 rescue adds nothing measurable (K4: +2.26% without, +2.29% at 2.5%, +2.33% at 5%).
+  With centered Keys at 3 bits it is decisive: +2.83% without rescue, +0.15% with 2.5%.
+
+Compression from the spec's formula b + 16/128 + 64/(32*128) + 16*rho, averaged over K and V
+(the centering means add 288 KB in total):
+K8/V3, 2.5% pool   2.65x        K4/V3, 2.5% pool   3.96x        K3/V3, 2.5% pool   4.52x
+
+Choice by the spec's rule: profile 4, K8/V3 with rotation and L2 rescue (2.65x, not 4.5x).

@@ -1,0 +1,118 @@
+=== start 15:51:19
+cache                                 ctx chunk what    median ms      p10      p90   MB read    GB/s   alloc MB
+fp16                                 4096     1 forward    0.1614   0.1580   0.1684     16.78   103.9      19.14
+rescuekv k3-v3-rot-l2-2.5-ctrk       4096     1 forward    0.1287   0.1270   0.1313      3.78    29.4       6.86
+rescuekv k3-v3-rot-l2-5-ctrk         4096     1 forward    0.1334   0.1303   0.1413      4.15    31.1       7.33
+rescuekv k3-v3-rot-l2-10-ctrk        4096     1 forward    0.1417   0.1344   0.1460      4.89    34.5       8.28
+rescuekv k3-v3-rot-l2-5-int8-ctrk    4096     1 forward    0.1365   0.1293   0.1418      3.78    27.7       6.87
+fp16                                 4096    32 forward    0.5154   0.5058   0.5345      0.00     0.0      19.14
+rescuekv k3-v3-rot-l2-2.5-ctrk       4096    32 forward    0.6195   0.5476   0.6444      0.00     0.0       6.86
+rescuekv k3-v3-rot-l2-5-ctrk         4096    32 forward    0.6206   0.5373   0.6397      0.00     0.0       7.33
+rescuekv k3-v3-rot-l2-10-ctrk        4096    32 forward    0.6197   0.6117   0.6271      0.00     0.0       8.28
+rescuekv k3-v3-rot-l2-5-int8-ctrk    4096    32 forward    0.6294   0.6187   0.6534      0.00     0.0       6.87
+fp16                                 4096   512 forward    6.0723   5.8771   9.3721      0.00     0.0      19.14
+rescuekv k3-v3-rot-l2-2.5-ctrk       4096   512 forward    7.0827   6.8660  10.6169      0.00     0.0       6.86
+rescuekv k3-v3-rot-l2-5-ctrk         4096   512 forward    7.1179   6.8977  10.2373      0.00     0.0       7.33
+rescuekv k3-v3-rot-l2-10-ctrk        4096   512 forward    7.4024   6.9004  10.4821      0.00     0.0       8.28
+rescuekv k3-v3-rot-l2-5-int8-ctrk    4096   512 forward    7.0792   6.9263  11.5383      0.00     0.0       6.87
+rescuekv k3-v3-rot-l2-2.5-ctrk       4096   512 seal       0.0334   0.0330   0.0349      0.00     0.0       6.86
+rescuekv k3-v3-rot-l2-2.5-ctrk       4096     1 seal       0.0052   0.0050   0.0053      0.00     0.0       6.86
+rescuekv k3-v3-rot-l2-5-ctrk         4096   512 seal       0.0336   0.0333   0.0384      0.00     0.0       7.33
+rescuekv k3-v3-rot-l2-5-ctrk         4096     1 seal       0.0050   0.0049   0.0052      0.00     0.0       7.33
+rescuekv k3-v3-rot-l2-10-ctrk        4096   512 seal       0.0341   0.0335   0.0349      0.00     0.0       8.28
+rescuekv k3-v3-rot-l2-10-ctrk        4096     1 seal       0.0051   0.0049   0.0053      0.00     0.0       8.28
+rescuekv k3-v3-rot-l2-5-int8-ctrk    4096   512 seal       0.0350   0.0346   0.0354      0.00     0.0       6.87
+rescuekv k3-v3-rot-l2-5-int8-ctrk    4096     1 seal       0.0055   0.0054   0.0058      0.00     0.0       6.87
+fp16                                 8192     1 forward    0.2960   0.2930   0.3093     33.55   113.4      35.91
+rescuekv k3-v3-rot-l2-2.5-ctrk       8192     1 forward    0.2252   0.2215   0.2425      7.45    33.1      10.61
+rescuekv k3-v3-rot-l2-5-ctrk         8192     1 forward    0.2397   0.2256   0.2541      8.20    34.2      11.51
+rescuekv k3-v3-rot-l2-10-ctrk        8192     1 forward    0.2376   0.2305   0.2440      9.69    40.8      13.29
+rescuekv k3-v3-rot-l2-5-int8-ctrk    8192     1 forward    0.2410   0.2250   0.2549      7.46    30.9      10.62
+fp16                                 8192    32 forward    0.8733   0.8646   0.8936      0.00     0.0      35.91
+rescuekv k3-v3-rot-l2-2.5-ctrk       8192    32 forward    1.0648   1.0560   1.0846      0.00     0.0      10.61
+rescuekv k3-v3-rot-l2-5-ctrk         8192    32 forward    1.0660   1.0555   1.0870      0.00     0.0      11.51
+rescuekv k3-v3-rot-l2-10-ctrk        8192    32 forward    1.0648   1.0522   1.0831      0.00     0.0      13.29
+rescuekv k3-v3-rot-l2-5-int8-ctrk    8192    32 forward    1.0765   1.0670   1.0872      0.00     0.0      10.62
+fp16                                 8192   512 forward   11.0102  10.9597  11.1870      0.00     0.0      35.91
+rescuekv k3-v3-rot-l2-2.5-ctrk       8192   512 forward   13.7014  13.5279  13.9786      0.00     0.0      10.61
+rescuekv k3-v3-rot-l2-5-ctrk         8192   512 forward   13.7618  13.5753  13.9219      0.00     0.0      11.51
+rescuekv k3-v3-rot-l2-10-ctrk        8192   512 forward   13.7940  13.6929  14.2603      0.00     0.0      13.29
+rescuekv k3-v3-rot-l2-5-int8-ctrk    8192   512 forward   13.7080  13.5771  13.9460      0.00     0.0      10.62
+rescuekv k3-v3-rot-l2-2.5-ctrk       8192   512 seal       0.0336   0.0333   0.0339      0.00     0.0      10.61
+rescuekv k3-v3-rot-l2-2.5-ctrk       8192     1 seal       0.0050   0.0049   0.0051      0.00     0.0      10.61
+rescuekv k3-v3-rot-l2-5-ctrk         8192   512 seal       0.0335   0.0334   0.0348      0.00     0.0      11.51
+rescuekv k3-v3-rot-l2-5-ctrk         8192     1 seal       0.0049   0.0047   0.0051      0.00     0.0      11.51
+rescuekv k3-v3-rot-l2-10-ctrk        8192   512 seal       0.0342   0.0340   0.0346      0.00     0.0      13.29
+rescuekv k3-v3-rot-l2-10-ctrk        8192     1 seal       0.0050   0.0049   0.0056      0.00     0.0      13.29
+rescuekv k3-v3-rot-l2-5-int8-ctrk    8192   512 seal       0.0347   0.0341   0.0378      0.00     0.0      10.62
+rescuekv k3-v3-rot-l2-5-int8-ctrk    8192     1 seal       0.0055   0.0054   0.0058      0.00     0.0      10.62
+fp16                                16384     1 forward    0.5663   0.5623   0.5946     67.11   118.5      69.47
+rescuekv k3-v3-rot-l2-2.5-ctrk      16384     1 forward    0.4200   0.4143   0.4560     14.79    35.2      18.03
+rescuekv k3-v3-rot-l2-5-ctrk        16384     1 forward    0.4378   0.4256   0.4802     16.29    37.2      19.76
+rescuekv k3-v3-rot-l2-10-ctrk       16384     1 forward    0.4333   0.4302   0.4397     19.31    44.6      23.24
+rescuekv k3-v3-rot-l2-5-int8-ctrk   16384     1 forward    0.4339   0.4208   0.4762     14.81    34.1      18.06
+fp16                                16384    32 forward    1.6498   1.6212   1.6779      0.00     0.0      69.47
+rescuekv k3-v3-rot-l2-2.5-ctrk      16384    32 forward    2.0362   2.0187   2.0979      0.00     0.0      18.03
+rescuekv k3-v3-rot-l2-5-ctrk        16384    32 forward    2.0292   1.9842   2.0825      0.00     0.0      19.76
+rescuekv k3-v3-rot-l2-10-ctrk       16384    32 forward    2.0193   2.0037   2.0560      0.00     0.0      23.24
+rescuekv k3-v3-rot-l2-5-int8-ctrk   16384    32 forward    2.0366   2.0237   2.0775      0.00     0.0      18.06
+fp16                                16384   512 forward   21.3607  21.2502  21.5145      0.00     0.0      69.47
+rescuekv k3-v3-rot-l2-2.5-ctrk      16384   512 forward   27.4494  27.1712  27.7144      0.00     0.0      18.03
+rescuekv k3-v3-rot-l2-5-ctrk        16384   512 forward   27.2504  27.0002  27.6539      0.00     0.0      19.76
+rescuekv k3-v3-rot-l2-10-ctrk       16384   512 forward   27.2445  27.0146  27.4243      0.00     0.0      23.24
+rescuekv k3-v3-rot-l2-5-int8-ctrk   16384   512 forward   27.3968  27.1857  28.1100      0.00     0.0      18.06
+rescuekv k3-v3-rot-l2-2.5-ctrk      16384   512 seal       0.0342   0.0335   0.0390      0.00     0.0      18.03
+rescuekv k3-v3-rot-l2-2.5-ctrk      16384     1 seal       0.0051   0.0051   0.0053      0.00     0.0      18.03
+rescuekv k3-v3-rot-l2-5-ctrk        16384   512 seal       0.0341   0.0335   0.0388      0.00     0.0      19.76
+rescuekv k3-v3-rot-l2-5-ctrk        16384     1 seal       0.0052   0.0051   0.0053      0.00     0.0      19.76
+rescuekv k3-v3-rot-l2-10-ctrk       16384   512 seal       0.0340   0.0337   0.0396      0.00     0.0      23.24
+rescuekv k3-v3-rot-l2-10-ctrk       16384     1 seal       0.0051   0.0050   0.0053      0.00     0.0      23.24
+rescuekv k3-v3-rot-l2-5-int8-ctrk   16384   512 seal       0.0351   0.0347   0.0401      0.00     0.0      18.06
+rescuekv k3-v3-rot-l2-5-int8-ctrk   16384     1 seal       0.0057   0.0056   0.0060      0.00     0.0      18.06
+fp16                                32768     1 forward    1.1185   1.1111   1.2445    134.22   120.0     136.58
+rescuekv k3-v3-rot-l2-2.5-ctrk      32768     1 forward    0.8550   0.7891   0.9488     29.46    34.5      32.89
+rescuekv k3-v3-rot-l2-5-ctrk        32768     1 forward    0.8177   0.8092   0.9034     32.47    39.7      36.30
+rescuekv k3-v3-rot-l2-10-ctrk       32768     1 forward    0.8179   0.8134   0.8373     38.52    47.1      43.11
+rescuekv k3-v3-rot-l2-5-int8-ctrk   32768     1 forward    0.8260   0.8163   0.9417     29.51    35.7      32.94
+fp16                                32768    32 forward    3.1934   3.1076   3.2484      0.00     0.0     136.58
+rescuekv k3-v3-rot-l2-2.5-ctrk      32768    32 forward    3.9668   3.9293   4.0764      0.00     0.0      32.89
+rescuekv k3-v3-rot-l2-5-ctrk        32768    32 forward    3.9979   3.9522   4.1005      0.00     0.0      36.30
+rescuekv k3-v3-rot-l2-10-ctrk       32768    32 forward    3.9559   3.8847   4.0511      0.00     0.0      43.11
+rescuekv k3-v3-rot-l2-5-int8-ctrk   32768    32 forward    3.9619   3.9514   4.0146      0.00     0.0      32.94
+fp16                                32768   512 forward   42.4116  41.9934  43.1109      0.00     0.0     136.58
+rescuekv k3-v3-rot-l2-2.5-ctrk      32768   512 forward   55.2830  54.7308  55.9681      0.00     0.0      32.89
+rescuekv k3-v3-rot-l2-5-ctrk        32768   512 forward   55.2584  54.6033  56.0320      0.00     0.0      36.30
+rescuekv k3-v3-rot-l2-10-ctrk       32768   512 forward   54.8654  54.2378  55.4923      0.00     0.0      43.11
+rescuekv k3-v3-rot-l2-5-int8-ctrk   32768   512 forward   55.6840  54.6931  56.1619      0.00     0.0      32.94
+rescuekv k3-v3-rot-l2-2.5-ctrk      32768   512 seal       0.0341   0.0336   0.0395      0.00     0.0      32.89
+rescuekv k3-v3-rot-l2-2.5-ctrk      32768     1 seal       0.0053   0.0052   0.0056      0.00     0.0      32.89
+rescuekv k3-v3-rot-l2-5-ctrk        32768   512 seal       0.0343   0.0340   0.0405      0.00     0.0      36.30
+rescuekv k3-v3-rot-l2-5-ctrk        32768     1 seal       0.0054   0.0052   0.0058      0.00     0.0      36.30
+rescuekv k3-v3-rot-l2-10-ctrk       32768   512 seal       0.0350   0.0345   0.0364      0.00     0.0      43.11
+rescuekv k3-v3-rot-l2-10-ctrk       32768     1 seal       0.0056   0.0053   0.0060      0.00     0.0      43.11
+rescuekv k3-v3-rot-l2-5-int8-ctrk   32768   512 seal       0.0354   0.0351   0.0408      0.00     0.0      32.94
+rescuekv k3-v3-rot-l2-5-int8-ctrk   32768     1 seal       0.0058   0.0057   0.0060      0.00     0.0      32.94
+fp16                                65536     1 forward    2.2120   2.1913   2.2399    268.44   121.4     270.79
+rescuekv k3-v3-rot-l2-2.5-ctrk      65536     1 forward    1.6691   1.5246   1.7577     58.82    35.2      62.58
+rescuekv k3-v3-rot-l2-5-ctrk        65536     1 forward    1.6440   1.5719   1.9462     64.86    39.5      69.34
+rescuekv k3-v3-rot-l2-10-ctrk       65536     1 forward    1.7014   1.5851   1.8076     76.93    45.2      82.87
+rescuekv k3-v3-rot-l2-5-int8-ctrk   65536     1 forward    1.8328   1.5826   2.0019     58.92    32.1      62.69
+fp16                                65536    32 forward    6.2573   6.1507   6.4375      0.00     0.0     270.79
+rescuekv k3-v3-rot-l2-2.5-ctrk      65536    32 forward    7.9480   7.7641   8.2375      0.00     0.0      62.58
+rescuekv k3-v3-rot-l2-5-ctrk        65536    32 forward    7.9622   7.8714   8.1878      0.00     0.0      69.34
+rescuekv k3-v3-rot-l2-10-ctrk       65536    32 forward    7.9218   7.5995   8.0867      0.00     0.0      82.87
+rescuekv k3-v3-rot-l2-5-int8-ctrk   65536    32 forward    7.9406   7.7216   8.1570      0.00     0.0      62.69
+fp16                                65536   512 forward  102.4104  95.0923 107.6415      0.00     0.0     270.79
+rescuekv k3-v3-rot-l2-2.5-ctrk      65536   512 forward  135.2798 125.1334 145.6614      0.00     0.0      62.58
+rescuekv k3-v3-rot-l2-5-ctrk        65536   512 forward  132.7273 123.9330 153.8542      0.00     0.0      69.34
+rescuekv k3-v3-rot-l2-10-ctrk       65536   512 forward  131.4870 124.1584 140.2989      0.00     0.0      82.87
+rescuekv k3-v3-rot-l2-5-int8-ctrk   65536   512 forward  131.6902 124.8635 139.4060      0.00     0.0      62.69
+rescuekv k3-v3-rot-l2-2.5-ctrk      65536   512 seal       0.0475   0.0457   0.0550      0.00     0.0      62.58
+rescuekv k3-v3-rot-l2-2.5-ctrk      65536     1 seal       0.0075   0.0069   0.0081      0.00     0.0      62.58
+rescuekv k3-v3-rot-l2-5-ctrk        65536   512 seal       0.0465   0.0435   0.0471      0.00     0.0      69.34
+rescuekv k3-v3-rot-l2-5-ctrk        65536     1 seal       0.0079   0.0068   0.0086      0.00     0.0      69.34
+rescuekv k3-v3-rot-l2-10-ctrk       65536   512 seal       0.0466   0.0447   0.0575      0.00     0.0      82.87
+rescuekv k3-v3-rot-l2-10-ctrk       65536     1 seal       0.0081   0.0074   0.0091      0.00     0.0      82.87
+rescuekv k3-v3-rot-l2-5-int8-ctrk   65536   512 seal       0.0485   0.0476   0.0506      0.00     0.0      62.69
+rescuekv k3-v3-rot-l2-5-int8-ctrk   65536     1 seal       0.0097   0.0078   0.0108      0.00     0.0      62.69
+=== end 15:53:00: exit 0

@@ -1,0 +1,29 @@
+# Build output (CMake build folders, compiled shaders)
+/build/
+/build-*/
+/cmake-build-*/
+*.air
+*.metallib
+
+# Models are read in place from Ollama's folder and never stored here
+*.gguf
+
+# Cache the probe writes beside its results; regenerated when missing
+/results/.fp16_baseline_*.bin
+
+# Metal GPU captures and Instruments traces (often hundreds of MB)
+*.gputrace
+*.trace
+
+# Local tool files: clangd index, compile database, CMake user presets
+.cache/
+compile_commands.json
+CMakeUserPresets.json
+
+# macOS and editors
+.DS_Store
+._*
+.vscode/
+.idea/
+*.swp
+*~

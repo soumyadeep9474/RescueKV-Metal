@@ -1,0 +1,57 @@
+# Phase 6 gate: ./build/rescuekv_tests attn  (this copy: run with MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1, 2026-12-27 02:00)
+[ RUN  ] attn.decode_matches_reference
+    K3/V3 rot l2 2.5% ctrK, N=1: rel L2 vs CPU   0
+    K3/V3 rot l2 2.5% ctrK, N=31: rel L2 vs CPU  2.42676e-07
+    K3/V3 rot l2 2.5% ctrK, N=32: rel L2 vs CPU  2.52895e-07
+    K3/V3 rot l2 2.5% ctrK, N=33: rel L2 vs CPU  4.01237e-07
+    K3/V3 rot l2 2.5% ctrK, N=63: rel L2 vs CPU  2.98866e-07
+    K3/V3 rot l2 2.5% ctrK, N=64: rel L2 vs CPU  3.26647e-07
+    K3/V3 rot l2 2.5% ctrK, N=65: rel L2 vs CPU  2.55065e-07
+    K3/V3 rot l2 2.5% ctrK, N=97: rel L2 vs CPU  2.27064e-07
+    K3/V3 rot l2 2.5% ctrK, N=1000: rel L2 vs CPU 2.68634e-07
+    K3/V3 rot l2 2.5% ctrK, N=4095: rel L2 vs CPU 3.66483e-07
+    K3/V3 rot l2 2.5% ctrK, N=4096: rel L2 vs CPU 3.27782e-07
+    K3/V3 rot l2 2.5% ctrK, N=4097: rel L2 vs CPU 3.49003e-07
+    K3/V3 norot l2 2.5%, N=65: rel L2 vs CPU     2.19583e-07
+    K3/V3 norot l2 2.5%, N=4096: rel L2 vs CPU   4.45068e-07
+    K4/V3 rot l2 2.5% ctrK, N=65: rel L2 vs CPU  2.55065e-07
+    K4/V3 rot l2 2.5% ctrK, N=4096: rel L2 vs CPU 3.65184e-07
+    K8/V4 rot l2 2.5%, N=65: rel L2 vs CPU       2.55065e-07
+    K8/V4 rot l2 2.5%, N=4096: rel L2 vs CPU     3.95526e-07
+    K3/V3 Lloyd-Max rot l2 2.5% ctrK, N=4096: rel L2 vs CPU 3.93091e-07
+    K3/V3 rot no-rescue ctrK, N=4096: rel L2 vs CPU 3.83243e-07
+    K3/V3 rot small-norm 2.5% ctrK, N=4096: rel L2 vs CPU 3.48793e-07
+    K3/V3 rot l2 10% ctrK, N=4096: rel L2 vs CPU 3.41885e-07
+    worst rel L2 over all profiles and lengths   4.45068e-07
+[  OK  ] attn.decode_matches_reference (4561 ms)
+[ RUN  ] attn.decode_long
+    N=65536: rel L2 vs CPU                       7.0307e-07
+    K rescued share                              0.0225024
+    V rescued share                              0.0224967
+[  OK  ] attn.decode_long (38417 ms)
+[ RUN  ] attn.decode_partials
+    N=4096, P=1: rel L2 vs CPU                   2.31587e-06
+    N=4096, P=16: rel L2 vs CPU                  4.1073e-07
+    N=4096, P=64: rel L2 vs CPU                  3.86836e-07
+    N=4096, P=256: rel L2 vs CPU                 5.08832e-07
+[  OK  ] attn.decode_partials (913 ms)
+[ RUN  ] attn.prefill_matches_reference
+    K3/V3 rot l2 2.5% ctrK: chunk of 300 at 0, rel L2 vs CPU 0.000565258
+    K3/V3 rot l2 2.5% ctrK: chunk of 512 at 1203, rel L2 vs CPU 0.000582416
+    K3/V3 rot l2 2.5% ctrK: chunk of 77 at 1715, rel L2 vs CPU 0.000517858
+    K3/V3 norot l2 2.5%: chunk of 300 at 0, rel L2 vs CPU 0.000628238
+    K3/V3 norot l2 2.5%: chunk of 512 at 1203, rel L2 vs CPU 0.00113713
+    K3/V3 norot l2 2.5%: chunk of 77 at 1715, rel L2 vs CPU 0.00113082
+[  OK  ] attn.prefill_matches_reference (3219 ms)
+[ RUN  ] attn.full_rescue_matches_fp16
+    N=1: decode rel L2, RescueKV (100% rescue) vs FP16 kernel 0.000327791
+    N=33: decode rel L2, RescueKV (100% rescue) vs FP16 kernel 0.000383076
+    N=64: decode rel L2, RescueKV (100% rescue) vs FP16 kernel 0.000429703
+    N=65: decode rel L2, RescueKV (100% rescue) vs FP16 kernel 0.000448876
+    N=1000: decode rel L2, RescueKV (100% rescue) vs FP16 kernel 0.00041466
+    N=4096: decode rel L2, RescueKV (100% rescue) vs FP16 kernel 0.000394277
+    N=4097: decode rel L2, RescueKV (100% rescue) vs FP16 kernel 0.000386886
+    prefill chunk of 512 at 1203: rel L2, RescueKV (100% rescue) vs FP16 kernel 0.00149487
+    worst decode rel L2 vs FP16                  0.000448876
+[  OK  ] attn.full_rescue_matches_fp16 (830 ms)
+29 tests, 0 failed

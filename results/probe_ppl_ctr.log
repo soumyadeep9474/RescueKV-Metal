@@ -1,0 +1,33 @@
+  [fp16] loaded the cached baseline results/.fp16_baseline_32768_32.bin
+  [K3/V3 rot l2 2.5% ctrK] 4096/32768 tokens, ppl so far 6.8293, 24 s
+  [K3/V3 rot l2 2.5% ctrK] 8192/32768 tokens, ppl so far 6.5817, 57 s
+  [K3/V3 rot l2 2.5% ctrK] 12288/32768 tokens, ppl so far 6.9035, 99 s
+  [K3/V3 rot l2 2.5% ctrK] 16384/32768 tokens, ppl so far 6.7425, 147 s
+  [K3/V3 rot l2 2.5% ctrK] 20480/32768 tokens, ppl so far 6.8709, 208 s
+  [K3/V3 rot l2 2.5% ctrK] 24576/32768 tokens, ppl so far 6.4434, 277 s
+  [K3/V3 rot l2 2.5% ctrK] 28672/32768 tokens, ppl so far 6.5316, 353 s
+  [K3/V3 rot l2 2.5% ctrK] 32768/32768 tokens, ppl so far 6.6653, 446 s
+  [K3/V3 rot no-rescue ctrK] 4096/32768 tokens, ppl so far 6.9676, 27 s
+  [K3/V3 rot no-rescue ctrK] 8192/32768 tokens, ppl so far 6.7118, 62 s
+  [K3/V3 rot no-rescue ctrK] 12288/32768 tokens, ppl so far 7.0787, 107 s
+  [K3/V3 rot no-rescue ctrK] 16384/32768 tokens, ppl so far 6.9090, 162 s
+  [K3/V3 rot no-rescue ctrK] 20480/32768 tokens, ppl so far 7.0466, 226 s
+  [K3/V3 rot no-rescue ctrK] 24576/32768 tokens, ppl so far 6.6117, 299 s
+  [K3/V3 rot no-rescue ctrK] 28672/32768 tokens, ppl so far 6.7059, 374 s
+  [K3/V3 rot no-rescue ctrK] 32768/32768 tokens, ppl so far 6.8434, 463 s
+  [K3lm/V3 rot l2 2.5% ctrK] 4096/32768 tokens, ppl so far 6.8179, 25 s
+  [K3lm/V3 rot l2 2.5% ctrK] 8192/32768 tokens, ppl so far 6.5853, 58 s
+  [K3lm/V3 rot l2 2.5% ctrK] 12288/32768 tokens, ppl so far 6.9103, 100 s
+  [K3lm/V3 rot l2 2.5% ctrK] 16384/32768 tokens, ppl so far 6.7498, 155 s
+  [K3lm/V3 rot l2 2.5% ctrK] 20480/32768 tokens, ppl so far 6.8809, 219 s
+  [K3lm/V3 rot l2 2.5% ctrK] 24576/32768 tokens, ppl so far 6.4552, 293 s
+  [K3lm/V3 rot l2 2.5% ctrK] 28672/32768 tokens, ppl so far 6.5402, 377 s
+  [K3lm/V3 rot l2 2.5% ctrK] 32768/32768 tokens, ppl so far 6.6724, 465 s
+  [K4/V3 rot no-rescue ctrK] 4096/32768 tokens, ppl so far 6.8678, 24 s
+  [K4/V3 rot no-rescue ctrK] 8192/32768 tokens, ppl so far 6.6130, 57 s
+  [K4/V3 rot no-rescue ctrK] 12288/32768 tokens, ppl so far 6.9454, 99 s
+  [K4/V3 rot no-rescue ctrK] 16384/32768 tokens, ppl so far 6.7591, 149 s
+  [K4/V3 rot no-rescue ctrK] 20480/32768 tokens, ppl so far 6.8888, 207 s
+  [K4/V3 rot no-rescue ctrK] 24576/32768 tokens, ppl so far 6.4559, 278 s
+  [K4/V3 rot no-rescue ctrK] 28672/32768 tokens, ppl so far 6.5372, 362 s
+  [K4/V3 rot no-rescue ctrK] 32768/32768 tokens, ppl so far 6.6706, 455 s

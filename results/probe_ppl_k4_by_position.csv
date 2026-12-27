@@ -1,0 +1,46 @@
+# created 2026-12-26T23:53:36
+# model /Users/soumyadeepdas/.ollama/models/blobs/sha256-85e4a5b7b8ef0e48af0e8658f5aaab9c2324c76c1641493f4d1e25fce54b18b9 (Qwen3 4B Instruct 2507)
+# text build/data/zshall.txt sha256 e7f50da3156d389bc07febd72a80aa6c488473c7b41a4f0a66a71cf434addd7d, first 32768 tokens
+# one context of 32768 tokens, prefilled in chunks of 32; every token after the first is scored
+# fake quantization: sealed blocks are quantized and reconstructed inside the FP16 cache; the newest 32-63 tokens stay exact
+profile,first_token,last_token,ppl
+fp16,1,4096,6.841728
+fp16,4097,8192,6.341228
+fp16,8193,12288,7.588386
+fp16,12289,16384,6.254886
+fp16,16385,20480,7.440654
+fp16,20481,24576,4.656741
+fp16,24577,28672,7.046825
+fp16,28673,32767,7.653560
+K4/V3 rot no-rescue,1,4096,6.965882
+K4/V3 rot no-rescue,4097,8192,6.532586
+K4/V3 rot no-rescue,8193,12288,7.809267
+K4/V3 rot no-rescue,12289,16384,6.329303
+K4/V3 rot no-rescue,16385,20480,7.602565
+K4/V3 rot no-rescue,20481,24576,4.726505
+K4/V3 rot no-rescue,24577,28672,7.324182
+K4/V3 rot no-rescue,28673,32767,7.770867
+K4/V3 rot l2 5%,1,4096,6.919353
+K4/V3 rot l2 5%,4097,8192,6.497989
+K4/V3 rot l2 5%,8193,12288,7.786826
+K4/V3 rot l2 5%,12289,16384,6.350152
+K4/V3 rot l2 5%,16385,20480,7.667745
+K4/V3 rot l2 5%,20481,24576,4.730596
+K4/V3 rot l2 5%,24577,28672,7.341510
+K4/V3 rot l2 5%,28673,32767,7.816940
+K4/V3 rot l2 2.5% ctrK,1,4096,6.840762
+K4/V3 rot l2 2.5% ctrK,4097,8192,6.334323
+K4/V3 rot l2 2.5% ctrK,8193,12288,7.578155
+K4/V3 rot l2 2.5% ctrK,12289,16384,6.246432
+K4/V3 rot l2 2.5% ctrK,16385,20480,7.431145
+K4/V3 rot l2 2.5% ctrK,20481,24576,4.647267
+K4/V3 rot l2 2.5% ctrK,24577,28672,7.056757
+K4/V3 rot l2 2.5% ctrK,28673,32767,7.665902
+K4lm/V3 rot l2 2.5%,1,4096,6.944713
+K4lm/V3 rot l2 2.5%,4097,8192,6.433552
+K4lm/V3 rot l2 2.5%,8193,12288,7.640463
+K4lm/V3 rot l2 2.5%,12289,16384,6.269067
+K4lm/V3 rot l2 2.5%,16385,20480,7.538395
+K4lm/V3 rot l2 2.5%,20481,24576,4.669428
+K4lm/V3 rot l2 2.5%,24577,28672,7.180404
+K4lm/V3 rot l2 2.5%,28673,32767,7.734314

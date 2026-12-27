@@ -1,0 +1,24 @@
+=== start 16:33:29
+cache                                 ctx chunk what    median ms      p10      p90   MB read    GB/s   alloc MB
+fp16                                16384     1 forward   20.1072  19.9950  20.4822   2415.92   120.2    2500.85
+rescuekv k3-v3-rot-l2-2.5-ctrk      16384     1 forward   14.8712  14.7280  15.3375    532.42    35.8     564.41
+rescuekv k3-v3-rot-l2-5-int8-ctrk   16384     1 forward   15.3463  15.2270  15.5560    533.10    34.7     565.38
+rescuekv k3-v3-rot-l2-2.5-ctrk      16384   512 seal       1.3776   1.2303   1.6933      0.00     0.0     564.41
+rescuekv k3-v3-rot-l2-2.5-ctrk      16384     1 seal       0.2167   0.2022   0.4009      0.00     0.0     564.41
+rescuekv k3-v3-rot-l2-5-int8-ctrk   16384   512 seal       1.4173   1.2883   1.5960      0.00     0.0     565.38
+rescuekv k3-v3-rot-l2-5-int8-ctrk   16384     1 seal       0.2521   0.2420   0.2818      0.00     0.0     565.38
+fp16                                32768     1 forward   44.3287  41.7334  49.8564   4831.84   109.0    4916.77
+rescuekv k3-v3-rot-l2-2.5-ctrk      32768     1 forward   43.5565  39.6655  50.8077   1060.87    24.4    1099.02
+rescuekv k3-v3-rot-l2-5-int8-ctrk   32768     1 forward   45.6876  42.2501  53.6043   1062.49    23.3    1100.94
+rescuekv k3-v3-rot-l2-2.5-ctrk      32768   512 seal       1.7268   1.6915   2.0147      0.00     0.0    1099.02
+rescuekv k3-v3-rot-l2-2.5-ctrk      32768     1 seal       0.2646   0.2287   0.3459      0.00     0.0    1099.02
+rescuekv k3-v3-rot-l2-5-int8-ctrk   32768   512 seal       1.7686   1.7490   1.8340      0.00     0.0    1100.94
+rescuekv k3-v3-rot-l2-5-int8-ctrk   32768     1 seal       0.3126   0.2645   0.3503      0.00     0.0    1100.94
+fp16                                65536     1 forward   89.1121  85.1470  96.4710   9663.68   108.4    9748.61
+rescuekv k3-v3-rot-l2-2.5-ctrk      65536     1 forward   89.4516  85.5447  97.5920   2117.97    23.7    2168.24
+rescuekv k3-v3-rot-l2-5-int8-ctrk   65536     1 forward   94.1653  90.4102 102.8285   2121.34    22.5    2172.06
+rescuekv k3-v3-rot-l2-2.5-ctrk      65536   512 seal       1.7407   1.7208   1.8145      0.00     0.0    2168.24
+rescuekv k3-v3-rot-l2-2.5-ctrk      65536     1 seal       0.2658   0.2537   0.5249      0.00     0.0    2168.24
+rescuekv k3-v3-rot-l2-5-int8-ctrk   65536   512 seal       1.8010   1.7648   2.0470      0.00     0.0    2172.06
+rescuekv k3-v3-rot-l2-5-int8-ctrk   65536     1 seal       0.3241   0.2865   0.5915      0.00     0.0    2172.06
+=== end 17:01:34: exit 0
