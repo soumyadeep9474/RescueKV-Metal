@@ -1,0 +1,46 @@
+# The test seal.overflow_keeps_the_largest_errors on the seal of commit 110e23c. Apple M5 MacBook Air, macOS 27.0, 2026-12-29
+[ RUN  ] seal.overflow_keeps_the_largest_errors
+    l2 K: rows wanted (the pool has 1200)        3433
+    l2 K: lowest urgency kept                    3.85497
+    l2 K: highest urgency dropped                28.5636
+    l2 K: decisions that differ from the CPU     1508
+    FAIL tests/test_append_seal.cpp:655: highest_dropped <= lowest_kept + 2e-3 * std::fabs(lowest_kept)
+    FAIL tests/test_append_seal.cpp:657: differ <= 4
+    l2 V: rows wanted (the pool has 1200)        3436
+    l2 V: lowest urgency kept                    2.42121
+    l2 V: highest urgency dropped                12.1131
+    l2 V: decisions that differ from the CPU     1458
+    FAIL tests/test_append_seal.cpp:655: highest_dropped <= lowest_kept + 2e-3 * std::fabs(lowest_kept)
+    FAIL tests/test_append_seal.cpp:657: differ <= 4
+    l2: runs with identical bytes (of 12)        1
+    FAIL tests/test_append_seal.cpp:664: same == kRuns
+    small-norm K: rows wanted (the pool has 1200) 3427
+    small-norm K: lowest urgency kept            -34.8492
+    small-norm K: highest urgency dropped        -30.1883
+    small-norm K: decisions that differ from the CPU 1416
+    FAIL tests/test_append_seal.cpp:655: highest_dropped <= lowest_kept + 2e-3 * std::fabs(lowest_kept)
+    FAIL tests/test_append_seal.cpp:657: differ <= 4
+    small-norm V: rows wanted (the pool has 1200) 3427
+    small-norm V: lowest urgency kept            -34.8492
+    small-norm V: highest urgency dropped        -30.1883
+    small-norm V: decisions that differ from the CPU 1416
+    FAIL tests/test_append_seal.cpp:655: highest_dropped <= lowest_kept + 2e-3 * std::fabs(lowest_kept)
+    FAIL tests/test_append_seal.cpp:657: differ <= 4
+    small-norm: runs with identical bytes (of 12) 1
+    FAIL tests/test_append_seal.cpp:664: same == kRuns
+    random K: rows wanted (the pool has 1200)    3466
+    random K: lowest urgency kept                -1.71671e+09
+    random K: highest urgency dropped            -668430
+    random K: decisions that differ from the CPU 1512
+    FAIL tests/test_append_seal.cpp:655: highest_dropped <= lowest_kept + 2e-3 * std::fabs(lowest_kept)
+    FAIL tests/test_append_seal.cpp:657: differ <= 4
+    random V: rows wanted (the pool has 1200)    3466
+    random V: lowest urgency kept                -1.71671e+09
+    random V: highest urgency dropped            -668430
+    random V: decisions that differ from the CPU 1474
+    FAIL tests/test_append_seal.cpp:655: highest_dropped <= lowest_kept + 2e-3 * std::fabs(lowest_kept)
+    FAIL tests/test_append_seal.cpp:657: differ <= 4
+    random: runs with identical bytes (of 12)    1
+    FAIL tests/test_append_seal.cpp:664: same == kRuns
+[ FAIL ] seal.overflow_keeps_the_largest_errors (206 ms)
+1 tests, 1 failed

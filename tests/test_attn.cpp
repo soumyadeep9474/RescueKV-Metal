@@ -1,7 +1,8 @@
-// Phase 6: fused attention (shaders/rescuekv_attn.metal). Gate: within 1e-3 of
-// the CPU reference on the same cache; with 100% rescue, within 1e-3 of the
-// FP16 kernel.
+// Fused attention (shaders/rescuekv_decode.metal, shaders/rescuekv_attn.metal).
+// Gate: within 1e-3 of the CPU reference on the same cache; with 100% rescue,
+// within 1e-3 of the FP16 kernel.
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <memory>
@@ -14,117 +15,20 @@
 #include "../src/kv_cache.h"
 #include "../src/ref/cache_ref.h"
 #include "../src/ref/quant_ref.h"
+#include "cache_driver.h"
 #include "runner.h"
 #include "util.h"
 
 using namespace rkv;
+using rkv::test::chosen;
+using rkv::test::Driver;
+using rkv::test::Inputs;
 using rkv::test::Rng;
 
 namespace {
 
 // Qwen3-4B/8B attention shape: 32 query heads over 8 KV heads.
 const ModelDims kDims{1, 32, 8, 128};
-
-// Activations as the model would produce them after RoPE: Keys with strong
-// channels and constant offsets, Values plain, queries scaled so that scores
-// spread over a few units.
-struct Inputs {
-  ModelDims dims;
-  uint32_t len;
-  std::vector<std::vector<float>> q, k, v;  // per layer: [len][heads][128]
-
-  Inputs(const ModelDims& d, uint32_t n, uint64_t seed) : dims(d), len(n) {
-    Rng rng(seed);
-    for (uint32_t l = 0; l < d.n_layer; ++l) {
-      q.emplace_back(size_t(n) * d.n_head * 128);
-      k.emplace_back(size_t(n) * d.n_kv * 128);
-      v.emplace_back(size_t(n) * d.n_kv * 128);
-      for (float& x : q.back()) x = static_cast<float>(0.3 * rng.gauss());
-      for (size_t i = 0; i < size_t(n) * d.n_kv; ++i) {
-        const double nk = std::exp(0.3 * rng.gauss()), nv = std::exp(0.5 * rng.gauss());
-        for (int e = 0; e < 128; ++e) {
-          double x = rng.gauss() * nk;
-          if (e == 5 || e == 70) x *= 6.0;
-          if (e == 17) x += 12.0;
-          k.back()[i * 128 + e] = static_cast<float>(x);
-          v.back()[i * 128 + e] = static_cast<float>(rng.gauss() * nv);
-        }
-      }
-    }
-  }
-
-  // The vector as the cache stores it in FP16: rotated or not.
-  void stored(uint32_t l, int s, uint32_t h, uint32_t p, bool rotate, float* out) const {
-    const float* x = &(s == 0 ? k : v)[l][(size_t(p) * dims.n_kv + h) * 128];
-    float y[128];
-    if (rotate) ref::rotate(x, y);
-    else std::memcpy(y, x, sizeof y);
-    for (int e = 0; e < 128; ++e) out[e] = ref::round_to_half(y[e]);
-  }
-};
-
-// Runs forwards through any KvCache the way Qwen3::forward does, with the
-// synthetic activations in per-layer buffers.
-struct Driver {
-  Device& dev;
-  Allocator& al;
-  ModelDims dims;
-  uint32_t max_chunk;
-  std::vector<Buffer> qb, kb, vb, qa, at;
-
-  Driver(Device& d, Allocator& a, const ModelDims& m, uint32_t chunk) : dev(d), al(a), dims(m), max_chunk(chunk) {
-    for (uint32_t l = 0; l < m.n_layer; ++l) {
-      qb.push_back(al.alloc("test", size_t(chunk) * m.n_head * 128 * 4));
-      qa.push_back(al.alloc("test", size_t(chunk) * m.n_head * 128 * 4));
-      at.push_back(al.alloc("test", size_t(chunk) * m.n_head * 128 * 4));
-      kb.push_back(al.alloc("test", size_t(chunk) * m.n_kv * 128 * 4));
-      vb.push_back(al.alloc("test", size_t(chunk) * m.n_kv * 128 * 4));
-    }
-  }
-  ~Driver() {
-    for (auto* list : {&qb, &kb, &vb, &qa, &at})
-      for (Buffer& b : *list) al.free(b);
-  }
-
-  void forward(KvCache& cache, const Inputs& in, uint32_t n) {
-    const uint32_t pos = cache.length(), nq = dims.n_head, nkv = dims.n_kv;
-    for (uint32_t l = 0; l < dims.n_layer; ++l) {
-      std::memcpy(qb[l].data(), &in.q[l][size_t(pos) * nq * 128], size_t(n) * nq * 128 * 4);
-      std::memcpy(kb[l].data(), &in.k[l][size_t(pos) * nkv * 128], size_t(n) * nkv * 128 * 4);
-      std::memcpy(vb[l].data(), &in.v[l][size_t(pos) * nkv * 128], size_t(n) * nkv * 128 * 4);
-    }
-    cache.begin_forward(pos, n);
-    auto cmd = std::make_unique<Cmd>(dev);
-    for (uint32_t l = 0; l < dims.n_layer; ++l) {
-      cache.encode_layer(*cmd, l, pos, n, LayerIO{qb[l].get(), kb[l].get(), vb[l].get(), qa[l].get(), at[l].get()});
-      if (cache.wants_sync(l)) {
-        cmd->run();
-        cmd.reset();
-        cmd = std::make_unique<Cmd>(dev);
-        cache.on_sync(l);
-        cache.encode_resume(*cmd, l);
-      }
-    }
-    cmd->run();
-    cmd.reset();
-    cache.end_forward(pos, n);
-  }
-
-  // Prefill in chunks up to `len` tokens.
-  void fill(KvCache& cache, const Inputs& in, uint32_t len) {
-    while (cache.length() < len) forward(cache, in, std::min(max_chunk, len - cache.length()));
-  }
-};
-
-QuantProfile chosen() {
-  QuantProfile p;
-  p.kbits = p.vbits = 3;
-  p.rotate = true;
-  p.trigger = RKV_TRIG_L2;
-  p.rho = 0.025;
-  p.center = 1;
-  return p;
-}
 
 // CPU attention for the query rows `rows` of layer 0 against positions
 // [0, n_keys(row)): sealed positions below `sealed_before` come from the
@@ -162,6 +66,35 @@ double attention_error(const RescueKvCache& cache, const Inputs& in, const Drive
   return worst;
 }
 
+using Kernel = RescueKvCache::DecodeKernel;
+const char* name_of(Kernel k) { return k == Kernel::Int8 ? "int8" : k == Kernel::Block ? "block" : "per-token"; }
+
+// The default profile: 5% of INT8 pool rows.
+QuantProfile int8_rows() {
+  QuantProfile p = chosen();
+  p.rho = 0.05;
+  p.pool8 = true;
+  return p;
+}
+
+// The decode step at position n - 1 with every kernel that can run it, against
+// the CPU. on(kernel, error).
+template <class On>
+void decode_step(Device& dev, Allocator& al, const Inputs& in, const QuantProfile& p, uint32_t n, On on, uint32_t cap = 4224) {
+  RescueKvCache cache(dev, al, in.dims, cap, p, 512);
+  Driver drv(dev, al, in.dims, 512);
+  drv.fill(cache, in, n - 1);
+  const uint32_t sealed_before = cache.sealed();
+  const std::vector<uint8_t> state = cache.save();
+  for (Kernel k : {Kernel::Int8, Kernel::Block, Kernel::Token}) {
+    cache.prefer_decode_kernel(k);
+    if (cache.decode_kernel() != k) continue;
+    cache.restore(state);
+    drv.forward(cache, in, 1);
+    on(k, attention_error(cache, in, drv, sealed_before, n - 1, 1, p.rotate));
+  }
+}
+
 }  // namespace
 
 TEST(attn, decode_matches_reference) {
@@ -173,7 +106,8 @@ TEST(attn, decode_matches_reference) {
     std::vector<uint32_t> lengths;
   };
   std::vector<Cfg> cfgs;
-  cfgs.push_back({chosen(), "K3/V3 rot l2 2.5% ctrK", {1, 31, 32, 33, 63, 64, 65, 97, 1000, 4095, 4096, 4097}});
+  cfgs.push_back({int8_rows(), "K3/V3 rot l2 5% INT8 pool ctrK", {1, 31, 32, 33, 63, 64, 65, 97, 1000, 4095, 4096, 4097}});
+  cfgs.push_back({chosen(), "K3/V3 rot l2 2.5% ctrK", {64, 65, 97, 1000, 4096}});
   QuantProfile p = chosen();
   p.rotate = false;
   p.center = 0;
@@ -186,40 +120,141 @@ TEST(attn, decode_matches_reference) {
   p.vbits = 4;
   p.center = 0;
   cfgs.push_back({p, "K8/V4 rot l2 2.5%", {65, 4096}});
+  p = int8_rows();
+  p.kbits = 4;
+  p.vbits = 8;
+  cfgs.push_back({p, "K4/V8 rot l2 5% INT8 pool ctrK", {65, 4096}});
+  p = int8_rows();
+  p.vbits = 2;
+  cfgs.push_back({p, "K3/V2 rot l2 5% INT8 pool ctrK", {65, 4096}});
+  p = chosen();
+  p.kbits = 2;
+  p.vbits = 4;
+  cfgs.push_back({p, "K2/V4 rot l2 2.5% ctrK", {65, 4096}});
+  p = chosen();
+  p.kbits = p.vbits = 2;
+  p.klloyd = p.vlloyd = true;
+  cfgs.push_back({p, "K2/V2 Lloyd-Max rot l2 2.5% ctrK", {4096}});
+  p = int8_rows();
+  p.kbits = p.vbits = 8;
+  cfgs.push_back({p, "K8/V8 rot l2 5% INT8 pool ctrK", {65, 4096}});
   p = chosen();
   p.klloyd = p.vlloyd = true;
   cfgs.push_back({p, "K3/V3 Lloyd-Max rot l2 2.5% ctrK", {4096}});
+  p.kbits = p.vbits = 4;
+  cfgs.push_back({p, "K4/V4 Lloyd-Max rot l2 2.5% ctrK", {4096}});
   p = chosen();
   p.trigger = RKV_TRIG_NONE;
-  cfgs.push_back({p, "K3/V3 rot no-rescue ctrK", {4096}});
+  cfgs.push_back({p, "K3/V3 rot no-rescue ctrK", {65, 4096}});
   p = chosen();
   p.trigger = RKV_TRIG_NORM;
   cfgs.push_back({p, "K3/V3 rot small-norm 2.5% ctrK", {4096}});
   p = chosen();
   p.rho = 0.10;
   cfgs.push_back({p, "K3/V3 rot l2 10% ctrK", {4096}});
-  p = chosen();
-  p.rho = 0.05;
-  p.pool8 = true;
-  cfgs.push_back({p, "K3/V3 rot l2 5% INT8 pool ctrK", {65, 1000, 4096}});
+  p = int8_rows();
+  p.rho = 0.40;  // more rescued rows per tile than are requested ahead
+  cfgs.push_back({p, "K3/V3 rot l2 40% INT8 pool ctrK", {1000, 4096}});
+  p = int8_rows();
+  p.rho = 0.01;
+  p.kbits = 4;
+  p.vbits = 2;
+  p.kmore = p.vmore = 2;
+  p.spare = 0.7;
+  p.key_weight = 1.4;
+  cfgs.push_back({p, "K4/V2 rot l2 1% INT8 pool ctrK, two further bits", {65, 1000, 3000, 4097}});
+  p.vunbiased = true;
+  cfgs.push_back({p, "K4/V2 rot l2 1% INT8 pool ctrK, unbiased Values, two further bits", {3000}});
+  p.vunbiased = false;
+  p.pool8 = false;
+  p.kbits = p.vbits = 3;
+  p.kmore = 4;
+  p.vmore = 1;
+  p.key_weight = 14;
+  cfgs.push_back({p, "K3/V3 rot l2 1% ctrK, +4/+1 bits", {1000, 3000, 4097}});
+  p.kmore = 0;
+  p.vmore = 3;
+  cfgs.push_back({p, "K3/V3 rot l2 1% ctrK, +0/+3 bits", {3000}});
 
   const Inputs in(kDims, 4097, 61);
-  double worst_all = 0;
+  double worst[3] = {};
   for (const Cfg& c : cfgs)
-    for (uint32_t n : c.lengths) {
-      RescueKvCache cache(dev, al, kDims, 4224, c.p, 512);
-      Driver drv(dev, al, kDims, 512);
-      drv.fill(cache, in, n - 1);
-      const uint32_t sealed_before = cache.sealed();
-      drv.forward(cache, in, 1);  // the decode step under test
-      const double err = attention_error(cache, in, drv, sealed_before, n - 1, 1, c.p.rotate);
-      const SealTotals tk = cache.totals(0), tv = cache.totals(1);
-      ctx.metric(std::string(c.name) + ", N=" + std::to_string(n) + ": rel L2 vs CPU", err);
-      worst_all = std::max(worst_all, err);
-      CHECK_MSG(err < 1e-3, "%s N=%u: %.3g", c.name, n, err);
-      CHECK(tk.overflow == 0 && tv.overflow == 0);
+    for (uint32_t n : c.lengths)
+      decode_step(dev, al, in, c.p, n, [&](Kernel k, double err) {
+        if (k == Kernel::Int8) ctx.metric(std::string(c.name) + ", N=" + std::to_string(n) + ": rel L2 vs CPU", err);
+        worst[int(k)] = std::max(worst[int(k)], err);
+        CHECK_MSG(err < 1e-3, "%s, %s kernel, N=%u: %.3g", c.name, name_of(k), n, err);
+      });
+  for (Kernel k : {Kernel::Int8, Kernel::Block, Kernel::Token})
+    ctx.metric(std::string("worst rel L2 over all profiles and lengths, ") + name_of(k) + " kernel", worst[int(k)]);
+}
+
+TEST(attn, decode_extreme_inputs) {
+  // What the integer kernel could lose: queries, Keys and Values that are zero,
+  // tiny, huge, or have one element far above the rest.
+  Device dev;
+  Allocator al(dev);
+  const uint32_t n = 1200;
+  Inputs in(kDims, n, 76);
+  auto row = [](std::vector<float>& x, size_t i) { return &x[i * 128]; };
+  const size_t q0 = size_t(n - 1) * kDims.n_head;
+  std::fill_n(row(in.q[0], q0 + 1), 128, 0.0f);
+  for (int e = 0; e < 128; ++e) row(in.q[0], q0 + 2)[e] *= 1e-6f;
+  row(in.q[0], q0 + 3)[40] = 30.0f;  // softmax on one token
+  for (int e = 0; e < 128; ++e) row(in.q[0], q0 + 4)[e] = e == 9 ? 5.0f : 1e-4f * float(e % 7);
+  for (uint32_t t = 0; t < n; ++t) {
+    float *k = row(in.k[0], size_t(t) * kDims.n_kv + 5), *v = row(in.v[0], size_t(t) * kDims.n_kv + 5);
+    const float s = t % 11 == 0 ? 0.0f : t % 13 == 0 ? 1e-4f : t % 97 == 0 ? 300.0f : 1.0f;
+    for (int e = 0; e < 128; ++e) {
+      k[e] *= t % 3 == 0 ? s : 1.0f;
+      v[e] *= t % 3 != 0 ? s : 1.0f;
     }
-  ctx.metric("worst rel L2 over all profiles and lengths", worst_all);
+    if (t % 17 == 0) v[31] = 20000.0f;
+  }
+  double worst[3] = {};
+  for (const QuantProfile& p : {int8_rows(), chosen()})
+    for (uint32_t len : {200u, n})
+      decode_step(dev, al, in, p, len, [&](Kernel k, double err) {
+        worst[int(k)] = std::max(worst[int(k)], err);
+        CHECK_MSG(err < 1e-3, "%s, %s kernel, N=%u: %.3g", p.name().c_str(), name_of(k), len, err);
+      });
+  for (Kernel k : {Kernel::Int8, Kernel::Block, Kernel::Token})
+    ctx.metric(std::string("worst rel L2 vs CPU, ") + name_of(k) + " kernel", worst[int(k)]);
+}
+
+TEST(attn, output_is_repeatable) {
+  // A race in threadgroup memory, or between overlapping launches, would show
+  // up here as an output that is not bit for bit the same every time.
+  Device dev;
+  Allocator al(dev);
+  const Inputs in(kDims, 4200, 67);
+  Driver drv(dev, al, kDims, 512);
+  for (const bool fp16 : {true, false})
+    for (Kernel kernel : {Kernel::Int8, Kernel::Block, Kernel::Token})
+      for (uint32_t n : {1u, 100u, 300u}) {
+        if ((fp16 || n > 1) && kernel != Kernel::Int8) continue;  // these differ in decode only
+        std::unique_ptr<KvCache> cache;
+        if (fp16) {
+          cache = std::make_unique<Fp16Cache>(dev, al, kDims, 4224);
+        } else {
+          auto c = std::make_unique<RescueKvCache>(dev, al, kDims, 4224, int8_rows(), 512);
+          c->prefer_decode_kernel(kernel);
+          cache = std::move(c);
+        }
+        drv.fill(*cache, in, 3900);
+        const std::vector<uint8_t> state = cache->save();
+        std::vector<uint8_t> first(size_t(n) * kDims.n_head * 512);
+        int differing = 0;
+        for (int r = 0; r < 20; ++r) {
+          cache->restore(state);
+          drv.forward(*cache, in, n);
+          const void* out = drv.at[0].data();
+          if (r == 0) std::memcpy(first.data(), out, first.size());
+          else differing += std::memcmp(first.data(), out, first.size()) != 0;
+        }
+        CHECK_MSG(differing == 0, "%s, %s kernel, %u tokens: %d of 20 outputs differ", fp16 ? "FP16" : "RescueKV",
+                  name_of(kernel), n, differing);
+      }
 }
 
 TEST(attn, decode_long) {
@@ -228,7 +263,7 @@ TEST(attn, decode_long) {
   Allocator al(dev);
   const uint32_t n = 65536;
   const Inputs in(kDims, n, 65);
-  RescueKvCache cache(dev, al, kDims, n + 32, chosen(), 512);
+  RescueKvCache cache(dev, al, kDims, n + 32, int8_rows(), 512);
   Driver drv(dev, al, kDims, 512);
   drv.fill(cache, in, n - 1);
   const uint32_t sealed_before = cache.sealed();
@@ -243,52 +278,45 @@ TEST(attn, decode_long) {
 }
 
 TEST(attn, decode_group_sizes) {
-  // rkv_attn_map serves 1, 2 or 4 query heads per KV head, rkv_attn_map_tok
-  // 8 (and any group when forced). The default profile, against the CPU.
+  // 1 to 8 query heads per KV head with every kernel that serves them.
   Device dev;
   Allocator al(dev);
-  QuantProfile p = chosen();
-  p.rho = 0.05;
-  p.pool8 = true;
-  struct Case {
-    uint32_t n_head;
-    bool tok;
-  };
-  for (const Case c : {Case{8, false}, Case{16, false}, Case{64, false}, Case{32, true}}) {
-    const ModelDims d{1, c.n_head, 8, 128};
-    const Inputs in(d, 4097, 68);
-    for (uint32_t n : {65u, 1000u, 4097u}) {
-      RescueKvCache cache(dev, al, d, 4224, p, 512);
-      cache.set_token_attention(c.tok);
-      Driver drv(dev, al, d, 512);
-      drv.fill(cache, in, n - 1);
-      const uint32_t sealed_before = cache.sealed();
-      drv.forward(cache, in, 1);
-      const double err = attention_error(cache, in, drv, sealed_before, n - 1, 1, true);
-      ctx.metric("G=" + std::to_string(d.group()) + (cache.block_attention() ? " block" : " per-token") +
-                     " kernel, N=" + std::to_string(n) + ": rel L2 vs CPU",
-                 err);
-      CHECK_MSG(err < 1e-3, "G=%u N=%u: %.3g", d.group(), n, err);
-      CHECK(cache.totals(0).overflow == 0 && cache.totals(1).overflow == 0);
-    }
+  for (uint32_t G : {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u}) {
+    const ModelDims d{1, 4 * G, 4, 128};
+    const Inputs in(d, 2049, 68);
+    double worst[3] = {};
+    bool ran[3] = {};
+    for (const QuantProfile& p : {int8_rows(), chosen()})
+      for (uint32_t n : {65u, 1000u, 2049u})
+        decode_step(dev, al, in, p, n, [&](Kernel k, double err) {
+          ran[int(k)] = true;
+          worst[int(k)] = std::max(worst[int(k)], err);
+          CHECK_MSG(err < 1e-3, "%s, G=%u, %s kernel, N=%u: %.3g", p.name().c_str(), G, name_of(k), n, err);
+        }, 2112);
+    CHECK(ran[int(Kernel::Token)] && ran[int(Kernel::Block)] == (G == 1 || G == 2 || G == 4) && ran[int(Kernel::Int8)] == decode_int8_layout(dev));
+    for (Kernel k : {Kernel::Int8, Kernel::Block, Kernel::Token})
+      if (ran[int(k)]) ctx.metric("G=" + std::to_string(G) + ", " + name_of(k) + " kernel: worst rel L2 vs CPU", worst[int(k)]);
   }
 }
 
 TEST(attn, decode_partials) {
-  // The number of partials changes the split, not the result.
+  // The number of partitions changes the split, not the result. The integer
+  // kernel takes at most RKV_INT8_PART tokens in one, whatever is asked for.
   Device dev;
   Allocator al(dev);
   const Inputs in(kDims, 4096, 62);
-  for (uint32_t parts : {1u, 16u, 64u, 256u}) {
-    RescueKvCache cache(dev, al, kDims, 4224, chosen(), 512, parts);
-    Driver drv(dev, al, kDims, 512);
-    drv.fill(cache, in, 4095);
-    const uint32_t sealed_before = cache.sealed();
-    drv.forward(cache, in, 1);
-    const double err = attention_error(cache, in, drv, sealed_before, 4095, 1, true);
-    ctx.metric("N=4096, P=" + std::to_string(parts) + ": rel L2 vs CPU", err);
-    CHECK(err < 1e-3);
-  }
+  for (Kernel k : {Kernel::Int8, Kernel::Block})
+    for (uint32_t parts : {0u, 1u, 16u, 64u, 256u}) {
+      RescueKvCache cache(dev, al, kDims, 4224, int8_rows(), 512, {}, parts);
+      cache.prefer_decode_kernel(k);
+      Driver drv(dev, al, kDims, 512);
+      drv.fill(cache, in, 4095);
+      const uint32_t sealed_before = cache.sealed();
+      drv.forward(cache, in, 1);
+      const double err = attention_error(cache, in, drv, sealed_before, 4095, 1, true);
+      ctx.metric(std::string(name_of(k)) + " kernel, N=4096, " + (parts != 0 ? std::to_string(parts) : "usual") + " partitions: rel L2 vs CPU", err);
+      CHECK(err < 1e-3);
+    }
 }
 
 TEST(attn, prefill_matches_reference) {
@@ -299,7 +327,7 @@ TEST(attn, prefill_matches_reference) {
     uint32_t before, n;
   };
   // A first chunk (no sealed prefix), a chunk after sealed blocks with a hot
-  // window to gather, and a short one.
+  // window to gather, and one below kUnpackTokens.
   const Case cases[] = {{0, 300}, {1203, 512}, {1715, 77}};
   for (const QuantProfile& p : {chosen(),
                                 [] {
@@ -308,10 +336,12 @@ TEST(attn, prefill_matches_reference) {
                                   q.center = 0;
                                   return q;
                                 }(),
+                                int8_rows(),
                                 [] {
-                                  QuantProfile q = chosen();
-                                  q.rho = 0.05;
-                                  q.pool8 = true;
+                                  QuantProfile q = int8_rows();
+                                  q.kbits = 4;
+                                  q.vbits = 2;
+                                  q.kmore = q.vmore = 2;
                                   return q;
                                 }()}) {
     for (const Case& c : cases) {
@@ -325,6 +355,101 @@ TEST(attn, prefill_matches_reference) {
       CHECK(err < 3e-3);  // FP16 inputs to the matrix units, as fp16_attn_prefill
     }
   }
+}
+
+TEST(attn, prefill_formats) {
+  // Every storage format and head grouping, for a chunk whose tiles are
+  // rebuilt from codes (255 tokens) and one whose KV heads are unpacked first
+  // (256), against the CPU. The unpacked rows must be those of lookup().
+  Device dev;
+  Allocator al(dev);
+  struct Cfg {
+    QuantProfile p;
+    uint32_t group;
+  };
+  std::vector<Cfg> cfgs;
+  for (uint32_t g : {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 16u}) cfgs.push_back({int8_rows(), g});
+  const struct {
+    int kbits, vbits;
+    bool klloyd, vlloyd, rotate;
+    uint32_t center, trigger;
+  } formats[] = {{4, 3, false, false, true, 1, RKV_TRIG_L2},  {3, 4, false, false, true, 0, RKV_TRIG_L2},
+                 {8, 4, false, false, true, 1, RKV_TRIG_L2},  {4, 8, false, false, false, 0, RKV_TRIG_L2},
+                 {3, 4, true, true, true, 1, RKV_TRIG_L2},    {4, 3, true, true, true, 0, RKV_TRIG_L2},
+                 {2, 4, false, false, true, 1, RKV_TRIG_L2},  {4, 2, true, true, true, 1, RKV_TRIG_L2},
+                 {3, 3, false, false, true, 1, RKV_TRIG_NONE}};
+  for (const auto& f : formats) {
+    QuantProfile p = chosen();
+    p.kbits = f.kbits, p.vbits = f.vbits, p.klloyd = f.klloyd, p.vlloyd = f.vlloyd;
+    p.rotate = f.rotate, p.center = f.center, p.trigger = f.trigger;
+    cfgs.push_back({p, 4});
+  }
+  for (const auto& [kbits, vbits, kmore, vmore] : {std::array{4, 2, 2, 2}, std::array{3, 3, 4, 1}, std::array{2, 4, 0, 3}}) {
+    QuantProfile p = int8_rows();
+    p.kbits = kbits, p.vbits = vbits, p.kmore = uint32_t(kmore), p.vmore = uint32_t(vmore);
+    p.spare = 0.2;
+    cfgs.push_back({p, 4});
+  }
+  const uint32_t before = 403;
+  double worst = 0, worst_row = 0;
+  for (const Cfg& c : cfgs) {
+    const ModelDims d{1, 4 * c.group, 4, 128};
+    const Inputs in(d, before + kUnpackTokens, 69);
+    for (uint32_t n : {kUnpackTokens - 1, kUnpackTokens}) {
+      RescueKvCache cache(dev, al, d, 1024, c.p, 512);
+      Driver drv(dev, al, d, 512);
+      drv.fill(cache, in, before);
+      const uint32_t sealed = cache.sealed();
+      drv.forward(cache, in, n);
+      const double err = attention_error(cache, in, drv, sealed, before, n, c.p.rotate);
+      worst = std::max(worst, err);
+      CHECK_MSG(err < 3e-3, "%s G=%u, %u tokens: %.3g", c.p.name().c_str(), c.group, n, err);
+      if (n < kUnpackTokens) continue;
+      const uint32_t stride = (before + n + RKV_BLOCK - 1) / RKV_BLOCK * RKV_BLOCK;
+      const uint16_t* w = drv.spare.as<uint16_t>();  // [KV head][K, V][stride][128]
+      for (uint32_t h = 0; h < d.n_kv; ++h)
+        for (int s = 0; s < 2; ++s)
+          for (uint32_t p = 0; p < before + n; ++p) {
+            float want[128], got[128];
+            if (p < sealed) cache.lookup(0, s, h, p, want);
+            else in.stored(0, s, h, p, c.p.rotate, want);
+            const uint16_t* row = w + ((size_t(h) * 2 + size_t(s)) * stride + p) * 128;
+            for (int e = 0; e < 128; ++e) {
+              got[e] = ref::from_half_bits(row[e]);
+              want[e] = ref::round_to_half(want[e]);
+            }
+            worst_row = std::max(worst_row, ref::rel_l2(got, want, 128));
+          }
+    }
+  }
+  ctx.metric("worst rel L2 vs CPU over formats, groupings and both paths", worst);
+  ctx.metric("worst rel L2 of an unpacked row vs lookup()", worst_row);
+  CHECK(worst_row < 1e-4);
+}
+
+TEST(attn, other_tensor_layout) {
+  // The paths for GPUs whose cooperative tensors are laid out differently.
+  Device dev;
+  Allocator al(dev);
+  force_tensor_layout(0);
+  for (uint32_t G : {4u, 5u}) {
+    const ModelDims d{1, 4 * G, 4, 128};
+    const Inputs in(d, 700, 70);
+    for (uint32_t n : {1u, 77u, 256u}) {
+      RescueKvCache cache(dev, al, d, 1024, int8_rows(), 512);
+      CHECK(cache.decode_kernel() == (G == 4 ? Kernel::Block : Kernel::Token));
+      Driver drv(dev, al, d, 512);
+      drv.fill(cache, in, 403);
+      const uint32_t sealed = cache.sealed();
+      drv.forward(cache, in, n);
+      const double err = attention_error(cache, in, drv, sealed, 403, n, true);
+      ctx.metric("another layout, G=" + std::to_string(G) + ", chunk of " + std::to_string(n) + ": rel L2 vs CPU", err);
+      CHECK(err < (n == 1 ? 1e-3 : 3e-3));
+    }
+  }
+  force_tensor_layout(-1);
+  ctx.metric("this GPU has the measured layout for prefill (1 = yes)", prefill_fast_layout(dev));
+  ctx.metric("and for integer decode (1 = yes)", decode_int8_layout(dev));
 }
 
 TEST(attn, restore_replays_exactly) {
@@ -381,6 +506,45 @@ TEST(attn, restore_replays_exactly) {
       CHECK(dc.totals(0).overflow == 0 && dc.totals(1).overflow == 0);
     }
   }
+}
+
+// Balanced Keys and queries give the scores of the plain ones, in every cache
+// that has them.
+TEST(attn, balanced_keys_match_fp16) {
+  Device dev;
+  Allocator al(dev);
+  QuantProfile p = chosen(), none = p;
+  p.balanced = none.balanced = true;
+  p.rho = 1.0;  // as in full_rescue_matches_fp16
+  none.kbits = none.vbits = 16;
+  Rng rng(77);
+  // Mild ones: they undo nothing in random Keys and queries, so they make the
+  // rounding of FP16 weigh more, which this test must not measure.
+  KeyFacts facts;
+  facts.balance.resize(size_t(kDims.n_kv) * 128);
+  for (float& x : facts.balance) x = static_cast<float>(std::exp(0.3 * rng.gauss()));
+  const Inputs in(kDims, 1300, 64);
+  double worst[2] = {};
+  for (uint32_t n : {1u, 33u, 300u, 1300u})  // the last token, then the last up to 300
+    for (uint32_t last : {1u, std::min(n, 300u)}) {
+      RescueKvCache dk(dev, al, kDims, 2048, p, 512, facts);
+      FakeQuantCache fq(dev, al, kDims, 2048, none, facts);
+      Fp16Cache fp(dev, al, kDims, 2048);
+      KvCache* caches[] = {&fp, &dk, &fq};
+      std::vector<std::vector<float>> out;
+      for (KvCache* c : caches) {
+        Driver drv(dev, al, kDims, 512);
+        drv.fill(*c, in, n - last);
+        drv.forward(*c, in, last);
+        out.emplace_back(drv.at[0].as<float>(), drv.at[0].as<float>() + size_t(last) * kDims.n_head * 128);
+      }
+      for (size_t c = 0; c < 2; ++c)
+        for (size_t r = 0; r < out[0].size(); r += 128) worst[c] = std::max(worst[c], ref::rel_l2(&out[c + 1][r], &out[0][r], 128));
+    }
+  ctx.metric("rel L2 to the FP16 cache, RescueKV with 100% rescue", worst[0]);
+  ctx.metric("rel L2 to the FP16 cache, FP16 rows with balanced Keys", worst[1]);
+  CHECK(worst[0] < 1e-3);
+  CHECK(worst[1] < 1e-3);
 }
 
 TEST(attn, full_rescue_matches_fp16) {

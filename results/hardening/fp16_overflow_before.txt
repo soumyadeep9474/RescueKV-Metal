@@ -1,0 +1,24 @@
+# The test model.activations_beyond_fp16 on the kernels without the per-token scale. Apple M5 MacBook Air, macOS 27.0, 2026-12-29
+[ RUN  ] model.every_matrix_type_matches_cpu
+    F32 matrices, F32 embedding, 2/1 heads: worst rel L2 0.00140044
+    F16 matrices, F16 embedding, 4/1 heads: worst rel L2 0.00116756
+    Q4_K matrices, Q4_K embedding, 2/1 heads: worst rel L2 0.000802344
+    Q6_K matrices, Q6_K embedding, 4/2 heads, separate output: worst rel L2 0.00176963
+    Q4_K matrices, Q6_K embedding, 4/4 heads: worst rel L2 0.000977284
+    F16 matrices, Q4_K embedding, 8/1 heads, separate output: worst rel L2 0.00100723
+[  OK  ] model.every_matrix_type_matches_cpu (2146 ms)
+[ RUN  ] model.activations_beyond_fp16
+    F32, MLP activations x 10000: worst rel L2   inf
+    FAIL tests/test_model.cpp:154: e < 5e-3
+    F32, MLP activations x 160000: worst rel L2  inf
+    FAIL tests/test_model.cpp:154: e < 5e-3
+    F32, MLP activations x 4000000: worst rel L2 inf
+    FAIL tests/test_model.cpp:154: e < 5e-3
+    F16, MLP activations x 10000: worst rel L2   inf
+    FAIL tests/test_model.cpp:154: e < 5e-3
+    F16, MLP activations x 160000: worst rel L2  inf
+    FAIL tests/test_model.cpp:154: e < 5e-3
+    F16, MLP activations x 4000000: worst rel L2 inf
+    FAIL tests/test_model.cpp:154: e < 5e-3
+[ FAIL ] model.activations_beyond_fp16 (1458 ms)
+2 tests, 1 failed

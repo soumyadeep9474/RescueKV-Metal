@@ -1,0 +1,22 @@
+# rescuekv_kernels e2e, 2026-12-30T02:09:23
+# device Apple M5
+# model /Users/soumyadeepdas/.ollama/models/blobs/sha256-85e4a5b7b8ef0e48af0e8658f5aaab9c2324c76c1641493f4d1e25fce54b18b9 (Qwen3 4B Instruct 2507), layers 36, embd 2560, heads 32, kv heads 8, head dim 128, ffn 9728, vocab 151936, trained ctx 262144, rope base 5000000, eps 1e-06, tied output
+# conditions at start: power AC Power, low power mode off, thermal state fair, idle sleep blocked and display kept on
+# 64 decode partials
+# GPU ms of one whole forward (every layer, logits of the last token) on caches filled by running the model on the first `ctx` tokens of /Users/soumyadeepdas/rescuekv-work/texts/manual.txt (312666 tokens, wrapping around), in chunks of 512: a decode step, and a prefill chunk of 512 tokens, continuing the text
+# median of 12 runs after 2 warm-up rounds, configurations alternating in a rotating order
+# decode bytes_read = weights read per token (2491323904 bytes) + cache bytes holding tokens; ceiling_speedup = (weights + FP16 cache) / (weights + this cache), the most a decode step can gain at equal bandwidth (section 4 of the design)
+# fp16-ref64 rows: an FP16 cache holding 64 tokens, timed in the same rounds as the other rows of that ctx; it does all the work of a step outside attention, so (a row's time - this one's) is that step's attention in the model; k/v_rescued_pct and overflow: as the last run of that step left the cache
+cache,profile,ctx,step,median_ms,p10_ms,p90_ms,runs,tokens_per_s,bytes_read,gb_per_s,pct_of_peak,alloc_bytes,used_bytes,speedup_vs_fp16,ceiling_speedup,k_rescued_pct,v_rescued_pct,overflow,thermal
+fp16,fp16,4096,decode,39.7055,35.7458,45.6156,12,25.19,3095303680,77.96,51.0,688914432,603979776,1.0000,1.0000,0.000,0.000,0,fair
+fp16,fp16,4096,prefill,1376.6905,1358.1802,1402.4447,12,371.91,0,0.00,0.0,688914432,603979776,1.0000,0.0000,0.000,0.000,0,fair
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,4096,decode,36.7589,34.3921,42.9802,12,27.20,2628112352,71.50,46.7,163710080,136788448,1.0802,1.1778,5.038,4.453,0,fair
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,4096,prefill,1455.3292,1437.1692,1466.6162,12,351.81,0,0.00,0.0,163710080,136788448,0.9460,0.0000,4.536,4.437,0,fair
+fp16,fp16-ref64,4096,decode,32.4159,29.6453,37.2665,12,30.85,2500761088,77.15,50.4,94371840,9437184,0.0000,0.0000,0.000,0.000,0,fair
+fp16,fp16-ref64,4096,prefill,1110.9672,1086.4304,1139.2718,12,460.86,0,0.00,0.0,94371840,9437184,0.0000,0.0000,0.000,0.000,0,fair
+fp16,fp16,32768,decode,87.5499,71.8224,99.7771,12,11.42,7323162112,83.65,54.7,4916772864,4831838208,1.0000,1.0000,0.000,0.000,0,fair
+fp16,fp16,32768,prefill,3309.6860,3275.2714,3331.8855,12,154.70,0,0.00,0.0,4916772864,4831838208,1.0000,0.0000,0.000,0.000,0,fair
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,32768,decode,66.7393,55.9737,75.7803,12,14.98,3554398300,53.26,34.8,1100940416,1063074396,1.3118,2.0603,4.571,4.473,0,fair
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,32768,prefill,3708.2766,3704.9715,3766.2183,12,138.07,0,0.00,0.0,1100940416,1063074396,0.8925,0.0000,4.508,4.482,0,fair
+fp16,fp16-ref64,32768,decode,32.0316,29.4472,37.5080,12,31.22,2500761088,78.07,51.0,94371840,9437184,0.0000,0.0000,0.000,0.000,0,fair
+fp16,fp16-ref64,32768,prefill,1096.8931,1075.3716,1137.1926,12,466.77,0,0.00,0.0,94371840,9437184,0.0000,0.0000,0.000,0.000,0,fair

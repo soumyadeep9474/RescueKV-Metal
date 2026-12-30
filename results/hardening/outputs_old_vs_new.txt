@@ -1,0 +1,16 @@
+# Greedy output (and one sampled with a seed) of the program of commit 110e23c and of the new one. Apple M5 MacBook Air, macOS 27.0, 2026-12-29
+# 4b: Qwen3-4B-Instruct-2507 Q4_K_M; 8b: Qwen3-8B Q4_K_M, which the old program refuses to load (its attn_v matrices are F16)
+# story: --prompt "Write a short story about a lighthouse keeper who finds a letter in a bottle." (4b: 300 tokens, 8b: 120)
+# long: 9,000 bytes of the zsh manual and a request to summarize them (200 tokens); raw: --raw --prompt "def quicksort(a):" (200 tokens)
+# seeded: the story with --temp 0.8 --top-k 40 --top-p 0.95 --seed 7 (200 tokens, default cache)
+# hashes: the first 16 digits
+output,sha256 of the old program's output,sha256 of the new one's,equal
+4b_long_fp16,f95d562e68220585,f95d562e68220585,yes
+4b_long_rescuekv,6d61b36d7b0d03ac,6d61b36d7b0d03ac,yes
+4b_raw_fp16,64f1cde5e39175a8,64f1cde5e39175a8,yes
+4b_raw_rescuekv,64f1cde5e39175a8,64f1cde5e39175a8,yes
+4b_seeded,5dfdadc1b889c937,5dfdadc1b889c937,yes
+4b_story_fp16,b7ea53cf34e9b2b4,b7ea53cf34e9b2b4,yes
+4b_story_rescuekv,aabebf12125c013e,aabebf12125c013e,yes
+8b_story_fp16,e3b0c44298fc1c14,af5d162732237013,no
+8b_story_rescuekv,e3b0c44298fc1c14,13d49d15119d6dcf,no

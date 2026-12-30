@@ -51,10 +51,12 @@ class SynthDriver {
       kb_.push_back(al.alloc("bench", size_t(max_chunk) * dims.n_kv * 128 * 4));
       vb_.push_back(al.alloc("bench", size_t(max_chunk) * dims.n_kv * 128 * 4));
     }
+    spare_ = al.alloc("bench", 2 * size_t(max_chunk) * 9728 * 4);  // what Qwen3-4B leaves idle during attention
   }
   ~SynthDriver() {
     for (auto* list : {&qb_, &kb_, &vb_, &qa_, &at_})
       for (Buffer& b : *list) al_.free(b);
+    al_.free(spare_);
   }
   SynthDriver(const SynthDriver&) = delete;
   SynthDriver& operator=(const SynthDriver&) = delete;
@@ -82,7 +84,8 @@ class SynthDriver {
     cache.begin_forward(pos, n);
     auto cmd = std::make_unique<Cmd>(dev_);
     for (uint32_t l = 0; l < dims_.n_layer; ++l) {
-      cache.encode_layer(*cmd, l, pos, n, LayerIO{qb_[l].get(), kb_[l].get(), vb_[l].get(), qa_[l].get(), at_[l].get()});
+      cache.encode_layer(*cmd, l, pos, n,
+                         LayerIO{qb_[l].get(), kb_[l].get(), vb_[l].get(), qa_[l].get(), at_[l].get(), spare_.get(), spare_.size()});
       if (cache.wants_sync(l)) {
         cmd->run();
         ms += cmd->gpu_ms();
@@ -106,6 +109,9 @@ class SynthDriver {
     return ms;
   }
 
+  // The attention output of the last forward: [token][query head][128].
+  const Buffer& output(uint32_t layer) const { return at_[layer]; }
+
   // Fills the cache to `len` tokens with full chunks.
   void fill(KvCache& cache, uint32_t len) {
     while (cache.length() < len) forward(cache, std::min(max_chunk_, len - cache.length()));
@@ -126,6 +132,7 @@ class SynthDriver {
   uint32_t max_chunk_;
   std::vector<float> pool_k_, pool_v_, pool_q_;
   std::vector<Buffer> qb_, kb_, vb_, qa_, at_;
+  Buffer spare_;
 };
 
 }  // namespace rkv::bench

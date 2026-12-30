@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 namespace rkv {
@@ -14,6 +15,8 @@ struct SamplerConfig {
   uint64_t seed = 1;
 };
 
+// argmax and sample fail if a logit is NaN or the largest is infinite: a
+// broken model or cache must not turn into plausible text.
 class Sampler {
  public:
   explicit Sampler(SamplerConfig c = {}) : c_(c), state_(c.seed) {}
@@ -28,7 +31,7 @@ class Sampler {
   double uniform();
   SamplerConfig c_;
   uint64_t state_;
-  std::vector<std::pair<float, int32_t>> buf_;
+  std::vector<std::pair<float, int32_t>> buf_;  // candidates: scaled logit and id
 };
 
 }  // namespace rkv

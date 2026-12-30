@@ -13,7 +13,10 @@
 
 namespace rkv {
 
-[[noreturn]] void fatal(const std::string& msg);
+std::string program_path();
+// The compiled shaders: RESCUEKV_METALLIB in the environment, else
+// rescuekv.metallib next to the program, else the one of its build folder.
+std::string metallib_path();
 
 // Function-constant values that specialize a pipeline.
 class FnConsts {
@@ -67,6 +70,23 @@ class Device {
   Trace& trace() { return trace_; }
   std::string pipeline_name(const MTL::ComputePipelineState* p) const;
 
+  // GPU time by kernel, for the benchmarks. After start_profile(), every
+  // dispatch, together with those that overlap it, gets an encoder of its own
+  // with a time stamp at both ends. The encoders cost a few microseconds each,
+  // so a step takes longer than without; the times of the kernels leave that
+  // out. A fence keeps the encoders apart: without it Metal runs two at the
+  // same time when they share no buffer that one of them writes. Kernels that
+  // overlap are one row, their names joined by +.
+  struct KernelTime {
+    uint64_t dispatches = 0;
+    double ms = 0;
+  };
+  void start_profile();
+  std::map<std::string, KernelTime> stop_profile();  // since start_profile()
+  MTL::CounterSampleBuffer* profile_samples() const { return samples_.get(); }  // null when off
+  MTL::Fence* profile_fence() const { return fence_.get(); }
+  void add_profile(const std::string& kernel, uint64_t dispatches, double ms);
+
  private:
   NS::SharedPtr<MTL::Device> dev_;
   NS::SharedPtr<MTL::CommandQueue> queue_;
@@ -76,10 +96,14 @@ class Device {
   std::unordered_map<std::string, NS::SharedPtr<MTL::ComputePipelineState>> pipes_;
   std::unordered_map<const MTL::ComputePipelineState*, std::string> pipe_names_;
   Trace trace_;
+  NS::SharedPtr<MTL::CounterSampleBuffer> samples_;
+  NS::SharedPtr<MTL::Fence> fence_;
+  std::map<std::string, KernelTime> kernel_times_;
 };
 
-// One command buffer with one serial compute encoder, inside its own
-// autorelease pool. Every dispatch sees the writes of the ones before it.
+// One command buffer with one compute encoder, inside its own autorelease
+// pool. Every dispatch waits for the ones before it and sees their writes,
+// except where overlap() says it need not.
 class Cmd {
  public:
   explicit Cmd(Device& d);
@@ -93,6 +117,9 @@ class Cmd {
   template <class T>
   void arg(uint32_t index, const T& v) { bytes(index, &v, sizeof v); }
   void tgmem(uint32_t index, size_t n);
+  // The next dispatch may run at the same time as the one before it (and as
+  // those that one overlaps): neither writes what the other reads or writes.
+  void overlap() { overlap_ = true; }
   // Dispatches gx*gy*gz threadgroups of tx*ty*tz threads. Fails if the
   // pipeline cannot run that many threads per threadgroup.
   void dispatch(uint32_t gx, uint32_t gy, uint32_t gz, uint32_t tx, uint32_t ty = 1, uint32_t tz = 1);
@@ -102,6 +129,8 @@ class Cmd {
 
  private:
   [[noreturn]] void report_hang(uint64_t last) const;
+  void replay_bindings();  // into the new encoder enc_
+  void read_profile();
   struct Rec {  // trace mode: one dispatch
     uint64_t value;
     const MTL::ComputePipelineState* pipe;
@@ -114,11 +143,17 @@ class Cmd {
   NS::SharedPtr<MTL::ComputeCommandEncoder> enc_;
   MTL::ComputePipelineState* cur_ = nullptr;
   bool done_ = false;
+  bool started_ = false;   // the encoder holds a dispatch
+  bool overlap_ = false;   // for the next dispatch
   bool trace_ = false;     // copy of the device setting
   bool enc_used_ = false;  // trace mode: the encoder holds a dispatch
   std::vector<Rec> recs_;
-  // Trace mode: the bindings to replay. Buffers and bytes share one index
-  // space (the last call wins), so they share one map.
+  // Profile mode: the kernels of each encoder, whose time stamps are samples
+  // 2i and 2i + 1.
+  bool profile_ = false;
+  std::vector<std::vector<std::string>> timed_;
+  // Trace and profile mode: the bindings to replay. Buffers and bytes share
+  // one index space (the last call wins), so they share one map.
   struct Bind {
     const MTL::Buffer* buf = nullptr;
     size_t offset = 0;

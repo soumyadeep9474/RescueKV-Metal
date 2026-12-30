@@ -1,0 +1,19 @@
+# rescuekv_kernels attn, 2026-12-30T08:28:40
+# device Apple M5, engine 049c1ae94b57d1e1
+# conditions at start: power AC Power, low power mode off, thermal state nominal, idle sleep blocked and display kept on, macOS Version 27.0 (Build 26A428)
+# 1 layer(s), 32 query heads, 8 KV heads, head dim 128, synthetic activations, the usual decode partitions of each cache
+# pause after filling the caches: 0 s
+# forward: GPU ms of one forward of `chunk` tokens on a cache holding `ctx` tokens (append, attention, the seal when due); seal: the seal alone in its own command buffer (chunk 512: 16 blocks per head; chunk 1: the decode step that completes a block, 1 block per head)
+# median of 20 runs after 3 warm-up rounds, configurations alternating in a rotating order; paired_speedup: FP16 time / this time in the same round, median and 95% block-bootstrap interval
+# decode rows: bytes_read = cache bytes holding tokens; GB/s = bytes_read / median; peak 153 GB/s
+cache,profile,ctx,chunk,what,median_ms,p10_ms,p90_ms,runs,bytes_read,gb_per_s,pct_of_peak,alloc_bytes,used_bytes,k_rescued_pct,v_rescued_pct,overflow,thermal,paired_speedup,paired_lo,paired_hi
+fp16,fp16,8192,1,forward,0.25408,0.25224,0.28176,20,33554432,132.06,86.3,35913728,33554432,0.000,0.000,0,nominal,1.0000,1.0000,1.0000
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,8192,1,forward,0.07631,0.07545,0.07772,20,7457152,97.72,63.9,10654280,7457152,4.502,4.517,0,nominal,3.3439,3.3164,3.3873
+rescuekv,k3-v3-rot-l2-2.5-ctrk,8192,1,forward,0.09471,0.09356,0.10119,20,7453824,78.70,51.4,10637896,7453824,2.281,2.279,0,nominal,2.6837,2.6549,2.7065
+fp16,fp16,8192,512,forward,6.65721,6.63844,6.67847,20,0,0.00,0.0,35913728,33554432,0.000,0.000,0,nominal,1.0000,1.0000,1.0000
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,8192,512,forward,7.10608,7.08479,7.12735,20,0,0.00,0.0,10654280,7457152,4.478,4.478,0,nominal,0.9364,0.9351,0.9399
+rescuekv,k3-v3-rot-l2-2.5-ctrk,8192,512,forward,7.12283,7.10200,7.13988,20,0,0.00,0.0,10637896,7453824,2.243,2.241,0,nominal,0.9350,0.9335,0.9371
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,8192,512,seal,0.05083,0.05048,0.05113,20,0,0.00,0.0,10654280,7457152,4.501,4.507,0,nominal,0.0000,0.0000,0.0000
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,8192,1,seal,0.01071,0.01016,0.01317,20,0,0.00,0.0,10654280,7457152,4.501,4.507,0,nominal,0.0000,0.0000,0.0000
+rescuekv,k3-v3-rot-l2-2.5-ctrk,8192,512,seal,0.04812,0.04762,0.04830,20,0,0.00,0.0,10637896,7453824,2.281,2.272,0,nominal,0.0000,0.0000,0.0000
+rescuekv,k3-v3-rot-l2-2.5-ctrk,8192,1,seal,0.00873,0.00850,0.00901,20,0,0.00,0.0,10637896,7453824,2.281,2.272,0,nominal,0.0000,0.0000,0.0000

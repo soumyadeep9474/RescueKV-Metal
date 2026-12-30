@@ -3,6 +3,7 @@
 #include <cstring>
 #include <vector>
 
+#include "../bench/gpu_meter.h"
 #include "../src/allocator.h"
 #include "../src/device.h"
 #include "../src/kv_cache.h"
@@ -17,14 +18,15 @@ using rkv::test::Rng;
 namespace {
 
 // Runs FP16 attention on random data and returns the worst relative L2 error
-// over the query heads against the double-precision reference.
+// over the query heads against the double-precision reference. target_parts: 0
+// for the usual partitions.
 double fp16_attention_error(Device& dev, Allocator& al, int n, uint32_t target_parts, double q_scale, double* gpu_ms) {
   const int H = 8, G = 4, Hq = H * G, D = RKV_D;
   const int T = (n + 31) / 32 * 32;
   Rng rng(1000 + n + target_parts);
   Buffer k = al.alloc("test", size_t(H) * T * D * 2), v = al.alloc("test", size_t(H) * T * D * 2);
   Buffer q = al.alloc("test", size_t(Hq) * D * 4), out = al.alloc("test", size_t(Hq) * D * 4);
-  const PartPlan plan = plan_parts(n, target_parts);
+  const PartPlan plan = plan_parts(n, target_parts != 0 ? target_parts : fp16_parts(n));
   Buffer part = al.alloc("test", size_t(Hq) * std::max(plan.n_parts, 1u) * RKV_PART * 4);
   uint16_t* kp = k.as<uint16_t>();
   uint16_t* vp = v.as<uint16_t>();
@@ -78,13 +80,13 @@ TEST(metal, device_info) {
 TEST(metal, fp16_attention_matches_reference) {
   Device dev;
   Allocator al(dev);
-  for (int n : {1, 31, 32, 33, 4095, 4096, 65536}) {
+  for (int n : {1, 31, 32, 33, 600, 2560, 4095, 4096, 65536}) {
     double ms = 0;
-    const double err = fp16_attention_error(dev, al, n, 64, 3.0, &ms);
-    ctx.metric("N=" + std::to_string(n) + " rel L2 (P=64)", err);
+    const double err = fp16_attention_error(dev, al, n, 0, 3.0, &ms);
+    ctx.metric("N=" + std::to_string(n) + " rel L2 (usual partitions)", err);
     CHECK_MSG(err < 1e-3, "N=%d error %.3g", n, err);
   }
-  for (uint32_t p : {1u, 16u, 256u}) {
+  for (uint32_t p : {1u, 64u, 256u}) {
     const double err = fp16_attention_error(dev, al, 4096, p, 3.0, nullptr);
     ctx.metric("N=4096 rel L2 (P=" + std::to_string(p) + ")", err);
     CHECK(err < 1e-3);
@@ -93,4 +95,69 @@ TEST(metal, fp16_attention_matches_reference) {
   const double err = fp16_attention_error(dev, al, 4096, 64, 30.0, nullptr);
   ctx.metric("N=4096 rel L2, peaked scores", err);
   CHECK(err < 1e-3);
+}
+
+TEST(metal, profiled_kernels_run_one_by_one) {
+  // Two launches that only share what they read. Metal would run their passes
+  // at the same time, and the times of the kernels would add up to more than
+  // the command took.
+  Device dev;
+  Allocator al(dev);
+  const uint32_t n = 16384;
+  const int runs = 20;
+  const Buffer kv = al.alloc("test", size_t(8) * n * RKV_D * 2), q = al.alloc("test", size_t(32) * RKV_D * 4);
+  Buffer part[2], out[2];
+  for (int i = 0; i < 2; ++i) {
+    part[i] = al.alloc("test", size_t(32) * 32 * RKV_PART * 4);
+    out[i] = al.alloc("test", size_t(32) * RKV_D * 4);
+  }
+  dev.start_profile();
+  double total = 0, sum = 0;
+  for (int r = 0; r < runs; ++r) {
+    Cmd cmd(dev);
+    for (int i = 0; i < 2; ++i)
+      encode_fp16_attention(dev, cmd, {q.get(), 0, kv.get(), 0, kv.get(), 0, part[i].get(), out[i].get(), 0, n, n, 8, 4, 0});
+    cmd.run();
+    total += cmd.gpu_ms();
+  }
+  uint64_t dispatches = 0;
+  for (const auto& [kernel, t] : dev.stop_profile()) {
+    sum += t.ms;
+    dispatches += t.dispatches;
+  }
+  ctx.metric("GPU time of the commands (ms)", total);
+  ctx.metric("sum over the kernels (ms)", sum);
+  CHECK(dispatches == uint64_t(runs) * 4);  // a map and a merge per launch
+  CHECK(sum <= 1.02 * total);
+  CHECK(sum > 0.5 * total);
+}
+
+TEST(metal, gpu_meter) {
+  // The clock and energy counters of the benchmarks read plausible values
+  // while the GPU works, or are not available at all.
+  bench::GpuMeter meter;
+  ctx.metric("the counters can be read (1 = yes)", meter.available());
+  if (!meter.available()) return;
+  Device dev;
+  Allocator al(dev);
+  const uint32_t n = 16384;
+  const Buffer kv = al.alloc("test", size_t(8) * n * RKV_D * 2), q = al.alloc("test", size_t(32) * RKV_D * 4);
+  const Buffer part = al.alloc("test", size_t(32) * 32 * RKV_PART * 4), out = al.alloc("test", size_t(32) * RKV_D * 4);
+  double busy = 0;
+  meter.start();
+  while (busy < 0.5) {
+    Cmd cmd(dev);
+    for (int i = 0; i < 20; ++i)
+      encode_fp16_attention(dev, cmd, {q.get(), 0, kv.get(), 0, kv.get(), 0, part.get(), out.get(), 0, n, n, 8, 4, 0});
+    cmd.run();
+    busy += cmd.gpu_ms() * 1e-3;
+  }
+  const bench::GpuMeter::Reading r = meter.stop();
+  ctx.metric("GPU time of the commands (s)", busy);
+  ctx.metric("time with the GPU powered (s)", r.active_s);
+  ctx.metric("mean clock (MHz)", r.mhz);
+  ctx.metric("mean power (W)", r.joules / r.active_s);
+  CHECK(r.active_s > 0.9 * busy);
+  CHECK(r.mhz > 100 && r.mhz < 5000);
+  CHECK(r.joules / r.active_s > 0.2 && r.joules / r.active_s < 300);
 }

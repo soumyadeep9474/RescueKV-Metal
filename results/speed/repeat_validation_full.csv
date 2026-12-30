@@ -1,0 +1,20 @@
+# rescuekv_kernels repeat, 2026-12-30T02:33:35
+# device Apple M5, engine 049c1ae94b57d1e1
+# conditions at start: power AC Power, low power mode off, thermal state fair, idle sleep blocked, macOS Version 27.0 (Build 26A428)
+# Metal validation: MTL_DEBUG_LAYER=1, MTL_SHADER_VALIDATION=1
+# one layer, 32 query heads, 8 KV heads, synthetic activations; the same forward of `chunk` tokens `runs` times from the same state; differing: runs whose attention output is not bit for bit that of the first
+cache,profile,ctx,chunk,runs,differing
+fp16,fp16,8192,1,200,0
+fp16,fp16,8192,100,200,0
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,8192,1,200,0
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,8192,100,200,0
+rescuekv,k3-v3-rot-l2-5-int8-ctrk@block,8192,1,200,2
+rescuekv,k3-v3-rot-l2-5-int8-ctrk@block,8192,100,200,0
+rescuekv,k3-v3-rot-l2-5-int8-ctrk@tok,8192,1,200,0
+rescuekv,k3-v3-rot-l2-5-int8-ctrk@tok,8192,100,200,0
+rescuekv,k3-v3-rot-l2-2.5-ctrk,8192,1,200,0
+rescuekv,k3-v3-rot-l2-2.5-ctrk,8192,100,200,4
+rescuekv,k4-v4-rot-l2-10-int8-ctrk,8192,1,200,13
+rescuekv,k4-v4-rot-l2-10-int8-ctrk,8192,100,200,0
+rescuekv,k3lm-v3lm-rot-l2-5-int8-ctrk,8192,1,200,0
+rescuekv,k3lm-v3lm-rot-l2-5-int8-ctrk,8192,100,200,0

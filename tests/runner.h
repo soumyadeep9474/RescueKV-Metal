@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+#include "../src/error.h"
+
 namespace rkv::test {
 
 struct Context {
@@ -25,6 +27,17 @@ std::vector<Case>& registry();
 struct Registrar {
   Registrar(const char* g, const char* n, void (*fn)(Context&)) { registry().push_back({g, n, fn}); }
 };
+
+// The message of the error that fn throws, or "" when it throws none.
+template <class Fn>
+std::string error_of(Fn fn) {
+  try {
+    fn();
+  } catch (const Error& e) {
+    return e.what();
+  }
+  return "";
+}
 
 }  // namespace rkv::test
 

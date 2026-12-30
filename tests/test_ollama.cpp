@@ -115,7 +115,7 @@ TEST(ollama, tokenizer_counts) {
   Tokenizer tok(f);
   int strings_ok = 0, prefix_checks = 0, prefix_bad = 0, roundtrip_bad = 0;
   for (const std::string& s : kStrings) {
-    const std::vector<int32_t> ids = tok.encode(s);
+    const std::vector<int32_t> ids = tok.encode(s, Specials::All);  // raw prompts, as Ollama reads them
     const int theirs = static_cast<int>(ollama_generate(s, false)["prompt_eval_count"].num);
     const bool ok = theirs == static_cast<int>(ids.size());
     strings_ok += ok;
@@ -126,7 +126,7 @@ TEST(ollama, tokenizer_counts) {
       const std::string pre = s.substr(0, p);
       const int t = static_cast<int>(ollama_generate(pre, false)["prompt_eval_count"].num);
       ++prefix_checks;
-      if (t != static_cast<int>(tok.encode(pre).size())) {
+      if (t != static_cast<int>(tok.encode(pre, Specials::All).size())) {
         ++prefix_bad;
         ctx.note("prefix count differs: " + test::json_escape(pre));
       }
@@ -157,7 +157,7 @@ TEST(ollama, first_greedy_token) {
   int match = 0;
   double worst_lp = 0;
   for (const std::string& p : kPrompts) {
-    const std::vector<int32_t> ids = tok.encode(p);
+    const std::vector<int32_t> ids = tok.encode(p, Specials::All);
     cache.reset();
     model.prefill(cache, ids);
     const float* lg = model.logits();

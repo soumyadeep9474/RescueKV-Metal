@@ -1,0 +1,9 @@
+# key: ppl model=85e4a5b7b8ef0e48af0e8658f5aaab9c2324c76c1641493f4d1e25fce54b18b9 text=e7f50da3156d389bc07febd72a80aa6c488473c7b41a4f0a66a71cf434addd7d engine=c5013d814e123dea tokens=32768 chunk=32
+# rescuekv_eval ppl, 2026-12-29T19:41:42, device Apple M5, engine c5013d814e123dea
+# model Qwen3 4B Instruct 2507: sha256-85e4a5b7b8ef0e48af0e8658f5aaab9c2324c76c1641493f4d1e25fce54b18b9, 2497280480 bytes, sha256 85e4a5b7b8ef0e48af0e8658f5aaab9c2324c76c1641493f4d1e25fce54b18b9
+# text zshall.txt, 1355514 bytes, sha256 e7f50da3156d389bc07febd72a80aa6c488473c7b41a4f0a66a71cf434addd7d, first 32768 tokens, chunks of 32, 32767 tokens scored
+# real caches (packed RescueKV, not fake quantization) at capacity 32768; KL(FP16 || profile) in nats over the full vocabulary; top-1 = same argmax as FP16
+spec,profile,tokens_scored,ppl,delta_ppl_pct,top1_agree_pct,mean_kl,p99_kl,max_kl,k_rescued_pct,v_rescued_pct,k_overflow,v_overflow,cache_bytes,ratio_vs_fp16,gpu_s
+fp16,fp16,32767,6.655094,0.0000,100.0000,0.000000,0.000000,0.000000,0.0000,0.0000,0,0,4831838208,1.0000,147.8
+k3-v3-rot-l2-5-int8-ctrk,K3/V3 rot l2 5% int8-pool ctrK,32767,6.661344,0.0939,95.5565,0.017201,0.145806,30.519640,4.4994,4.5003,0,0,1080119424,4.4734,165.1
+k3-v3-rot-l2-2.5-ctrk,K3/V3 rot l2 2.5% ctrK,32767,6.678012,0.3444,95.3551,0.018066,0.162867,30.592720,2.2497,2.2501,0,0,1078235264,4.4812,164.5

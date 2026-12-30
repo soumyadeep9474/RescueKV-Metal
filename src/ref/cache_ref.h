@@ -11,6 +11,7 @@ namespace rkv::ref {
 struct StreamFormat {
   int bits = 3;
   Levels levels = Levels::Uniform;
+  Scale scale = Scale::Unbiased;
 };
 
 // One layer and one stream of a RescueKV cache, laid out as on the GPU.
@@ -20,12 +21,12 @@ struct StreamCache {
   StreamFormat fmt;
   uint32_t slots = 0;             // pool rows
   std::vector<uint8_t> codes;     // [H][T][code_bytes]
-  std::vector<uint16_t> scale;    // [H][T], half bits
+  std::vector<uint16_t> scale;    // [H][T], half bits; of the codes, or of the token's INT8 pool row
   std::vector<uint32_t> dir;      // [H][T/32][2] = {mask, base}
   std::vector<uint16_t> pool;     // [slots][128], half bits
   bool pool8 = false;             // INT8 pool: rows in pool_q, scales in pool_s
   std::vector<int8_t> pool_q;     // [slots][128]
-  std::vector<uint16_t> pool_s;   // [slots], half bits
+  std::vector<uint16_t> pool_s;   // [slots], half bits: the scale of the token's codes
   // Key centering (an addition to the spec): [H][128], subtracted before
   // quantizing and added back on lookup. Pool rows stay uncentered. Empty:
   // no centering.
@@ -47,17 +48,26 @@ struct SealParams {
 // Histogram bin of a trigger metric (error or Key norm).
 int hist_bin(float metric, const RkvTau& tau);
 
-// Rescue decision for a token that is not an attention sink.
-bool decide_rescue(Trigger trig, float metric, const RkvTau& tau, uint32_t layer, uint32_t head, uint32_t token);
+// The order in which finite vectors that are no attention sinks get pool rows,
+// larger first; 0: the trigger leaves the vector quantized. Compares the
+// metric in half precision, as the GPU does.
+uint16_t rescue_key(Trigger trig, float metric, const RkvTau& tau, uint32_t layer, uint32_t head, uint32_t token);
 
-// Seals block b of head h. src holds the block's 32 vectors as half bits,
-// already rotated when rotation is on. knorm holds their Key norms, which
-// the small-norm trigger uses for both streams. errs (optional) receives
-// each token's quantization error.
-void seal_block(StreamCache& c, Stream s, int h, int b, const uint16_t* src, const float* knorm,
-                const SealParams& p, float* errs = nullptr);
+// Which of the vectors with these keys get one of `room` rows: all with a key
+// above 0 if they fit, else the largest keys, and among equal ones the first.
+std::vector<uint8_t> assign_rows(const std::vector<uint16_t>& keys, size_t room);
+
+// Seals blocks [b0, b0 + n) of every head at once. src holds the vectors as
+// half bits, [H][32 n][128], already rotated when rotation is on. knorm
+// [H][32 n] holds their Key norms, which the small-norm trigger uses for both
+// streams. errs (optional, [H][32 n]) receives the quantization errors.
+void seal(StreamCache& c, int b0, int n, const uint16_t* src, const float* knorm, const SealParams& p,
+          float* errs = nullptr);
 
 bool is_rescued(const StreamCache& c, int h, int t);
+uint32_t pool_row(const StreamCache& c, int h, int t);  // of a rescued token
+// The scale of token t's codes, wherever it is kept.
+uint16_t code_scale(const StreamCache& c, int h, int t);
 // Token t's vector as attention sees it: the pool row if rescued, else the
 // dequantized codes.
 void lookup(const StreamCache& c, int h, int t, float* out);

@@ -1,0 +1,85 @@
+# rescuekv_kernels e2e, 2026-12-30T02:22:33
+# device Apple M5, engine 049c1ae94b57d1e1
+# model Qwen3 8B: sha256-a3de86cd1c132c822487ededd47a324c50491393e6565cd14bafa40d0b8e686f, 5225374496 bytes, sha256 a3de86cd1c132c822487ededd47a324c50491393e6565cd14bafa40d0b8e686f; layers 36, embd 4096, heads 32, kv heads 8, head dim 128, ffn 12288, vocab 151936, trained ctx 40960, rope base 1000000, eps 1e-06, separate output
+# text manual.txt, 1355514 bytes, sha256 e7f50da3156d389bc07febd72a80aa6c488473c7b41a4f0a66a71cf434addd7d
+# conditions at start: power AC Power, low power mode off, thermal state fair, idle sleep blocked and display kept on, macOS Version 27.0 (Build 26A428)
+# the usual decode partitions of each cache
+# pause after filling the caches: 0 s
+# GPU ms of one whole forward (every layer, logits of the last token) on caches filled by running the model on the first `ctx` tokens of the text (312666 tokens, wrapping around), in chunks of 512: a decode step, and a prefill chunk of 512 tokens, continuing the text
+# median of 12 runs after 2 warm-up rounds, configurations alternating in a rotating order
+# decode bytes_read = weights read per token (4869357568 bytes) + cache bytes holding tokens; ceiling_speedup = (weights + FP16 cache) / (weights + this cache), the most a decode step can gain at equal bandwidth (section 4 of the design)
+# speedup_vs_fp16: ratio of the medians; paired_speedup: FP16 time / this time in the same round, median and 95% block-bootstrap interval
+# fp16-ref64 rows: an FP16 cache holding 64 tokens, timed in the same rounds as the other rows of that ctx; it does all the work of a step outside attention, so (a row's time - this one's) is that step's attention in the model; k/v_rescued_pct and overflow: as the last run of that step left the cache
+ctx,what,config,round,order,at_s,tokens,gpu_ms_per_token,wall_ms_per_token,gpu_mhz,gpu_mj_per_token,thermal
+4096,decode,fp16,0,0,71.92,32,71.21902,71.77800,769.1,285.0413,fair
+4096,decode,k3-v3-rot-l2-5-int8-ctrk,0,1,74.33,32,74.47875,75.10610,679.8,258.9036,fair
+4096,decode,fp16-ref64,0,2,76.59,32,70.09854,70.65420,689.3,250.3014,fair
+4096,decode,k3-v3-rot-l2-5-int8-ctrk,1,0,78.96,32,73.19928,73.82346,690.5,259.0211,fair
+4096,decode,fp16-ref64,1,1,81.34,32,73.85185,74.42127,633.5,243.8876,fair
+4096,decode,fp16,1,2,83.82,32,76.92601,77.47879,711.1,271.8517,fair
+4096,decode,fp16-ref64,2,0,86.15,32,72.16456,72.74390,676.7,250.7755,fair
+4096,decode,fp16,2,1,88.72,32,79.67527,80.25732,673.1,267.5235,fair
+4096,decode,k3-v3-rot-l2-5-int8-ctrk,2,2,91.11,32,73.99145,74.63212,677.7,257.5996,fair
+4096,decode,fp16,3,0,93.59,32,76.91547,77.50990,713.7,271.8645,fair
+4096,decode,k3-v3-rot-l2-5-int8-ctrk,3,1,96.02,32,75.23097,75.87103,658.8,255.2258,fair
+4096,decode,fp16-ref64,3,2,98.29,32,70.15058,70.71566,691.6,250.9602,fair
+4096,decode,k3-v3-rot-l2-5-int8-ctrk,4,0,100.79,32,77.61673,78.27117,630.0,251.6221,fair
+4096,decode,fp16-ref64,4,1,103.04,32,69.50218,70.06967,701.3,251.7395,fair
+4096,decode,fp16,4,2,105.57,32,78.59067,79.16506,680.9,267.6181,fair
+4096,decode,fp16-ref64,5,0,107.94,32,73.22180,73.77329,644.3,245.2525,fair
+4096,decode,fp16,5,1,110.48,32,78.85464,79.42748,683.9,268.2384,fair
+4096,decode,k3-v3-rot-l2-5-int8-ctrk,5,2,112.88,32,74.47998,75.13219,668.8,256.5759,fair
+4096,prefill,fp16,0,0,115.55,1024,2.59755,2.60105,832.9,14.3004,fair
+4096,prefill,k3-v3-rot-l2-5-int8-ctrk,0,1,118.03,1024,2.41311,2.41736,908.1,15.1062,fair
+4096,prefill,fp16-ref64,0,2,120.19,1024,2.11047,2.11355,864.0,12.2094,fair
+4096,prefill,k3-v3-rot-l2-5-int8-ctrk,1,0,122.65,1024,2.38892,2.39323,915.3,15.2063,fair
+4096,prefill,fp16-ref64,1,1,124.77,1024,2.06634,2.06937,879.5,12.3765,fair
+4096,prefill,fp16,1,2,127.19,1024,2.36504,2.36770,908.9,15.0325,fair
+4096,prefill,fp16-ref64,2,0,129.27,1024,2.02673,2.02994,897.1,12.5826,fair
+4096,prefill,fp16,2,1,131.81,1024,2.47348,2.47646,874.1,14.5704,fair
+4096,prefill,k3-v3-rot-l2-5-int8-ctrk,2,2,134.24,1024,2.36808,2.37267,926.4,15.3775,fair
+4096,prefill,fp16,3,0,136.72,1024,2.41089,2.41411,895.4,14.8590,fair
+4096,prefill,k3-v3-rot-l2-5-int8-ctrk,3,1,139.20,1024,2.41632,2.42070,906.9,15.0994,fair
+4096,prefill,fp16-ref64,3,2,141.25,1024,2.00354,2.00663,906.5,12.6798,fair
+4096,prefill,k3-v3-rot-l2-5-int8-ctrk,4,0,143.74,1024,2.42195,2.42630,905.8,15.0871,fair
+4096,prefill,fp16-ref64,4,1,145.77,1024,1.97538,1.97839,923.3,12.9048,fair
+4096,prefill,fp16,4,2,148.25,1024,2.42491,2.42771,893.7,14.8662,fair
+4096,prefill,fp16-ref64,5,0,150.32,1024,2.00796,2.01091,905.4,12.6738,fair
+4096,prefill,fp16,5,1,152.72,1024,2.34856,2.35137,914.0,15.0922,fair
+4096,prefill,k3-v3-rot-l2-5-int8-ctrk,5,2,155.20,1024,2.40918,2.41355,910.4,15.1440,fair
+32768,decode,fp16,0,0,510.79,32,123.20257,123.80968,766.6,424.2766,fair
+32768,decode,k3-v3-rot-l2-5-int8-ctrk,0,1,513.57,32,86.22525,86.86211,758.5,323.9101,fair
+32768,decode,fp16-ref64,0,2,515.87,32,71.22839,71.80537,673.3,248.1891,fair
+32768,decode,k3-v3-rot-l2-5-int8-ctrk,1,0,518.68,32,87.16523,87.78989,737.6,321.5186,fair
+32768,decode,fp16-ref64,1,1,521.00,32,71.61229,72.18072,667.7,247.5877,fair
+32768,decode,fp16,1,2,525.03,32,125.32092,125.89870,771.4,419.4283,fair
+32768,decode,fp16-ref64,2,0,527.51,32,77.06677,77.66196,592.0,238.2555,fair
+32768,decode,fp16,2,1,531.50,32,123.95242,124.52830,766.1,423.5385,fair
+32768,decode,k3-v3-rot-l2-5-int8-ctrk,2,2,534.41,32,90.25604,90.89391,708.7,316.2149,fair
+32768,decode,fp16,3,0,538.53,32,128.02690,128.59119,752.4,414.7091,fair
+32768,decode,k3-v3-rot-l2-5-int8-ctrk,3,1,541.47,32,91.13470,91.79226,694.4,313.9965,fair
+32768,decode,fp16-ref64,3,2,543.72,32,69.95825,70.52530,698.2,250.9437,fair
+32768,decode,k3-v3-rot-l2-5-int8-ctrk,4,0,546.67,32,91.44215,92.07730,693.0,313.9862,fair
+32768,decode,fp16-ref64,4,1,548.97,32,71.28925,71.86021,677.6,248.7006,fair
+32768,decode,fp16,4,2,553.11,32,128.61375,129.18422,754.2,414.0173,fair
+32768,decode,fp16-ref64,5,0,555.48,32,73.29537,73.87982,643.0,244.5517,fair
+32768,decode,fp16,5,1,559.58,32,127.74741,128.31075,758.6,414.8151,fair
+32768,decode,k3-v3-rot-l2-5-int8-ctrk,5,2,562.55,32,91.91758,92.55372,686.2,312.5807,fair
+32768,prefill,fp16,0,0,565.48,512,5.72197,5.72576,808.9,29.2397,fair
+32768,prefill,k3-v3-rot-l2-5-int8-ctrk,0,1,568.38,512,5.65211,5.66157,851.3,30.7251,fair
+32768,prefill,fp16-ref64,0,2,570.53,1024,2.09679,2.10010,868.9,12.2869,fair
+32768,prefill,k3-v3-rot-l2-5-int8-ctrk,1,0,573.31,512,5.41724,5.42500,881.2,31.4361,fair
+32768,prefill,fp16-ref64,1,1,575.45,1024,2.08630,2.08989,873.2,12.3580,fair
+32768,prefill,fp16,1,2,578.36,512,5.65881,5.66369,813.5,29.6152,fair
+32768,prefill,fp16-ref64,2,0,581.81,1024,3.36726,3.37107,548.5,10.6222,fair
+32768,prefill,fp16,2,1,584.74,512,5.71843,5.72527,801.2,30.0418,fair
+32768,prefill,k3-v3-rot-l2-5-int8-ctrk,2,2,587.70,512,5.75384,5.76219,834.4,30.4026,fair
+32768,prefill,fp16,3,0,590.62,512,5.69508,5.70138,808.8,29.4060,fair
+32768,prefill,k3-v3-rot-l2-5-int8-ctrk,3,1,593.48,512,5.57266,5.58032,857.8,30.8131,fair
+32768,prefill,fp16-ref64,3,2,595.60,1024,2.06857,2.07217,880.2,12.4323,fair
+32768,prefill,k3-v3-rot-l2-5-int8-ctrk,4,0,598.40,512,5.45227,5.45909,877.3,31.3207,fair
+32768,prefill,fp16-ref64,4,1,600.53,1024,2.08189,2.08555,873.5,12.3752,fair
+32768,prefill,fp16,4,2,603.28,512,5.34773,5.35276,861.8,30.4460,fair
+32768,prefill,fp16-ref64,5,0,605.42,1024,2.08520,2.08842,873.5,12.3357,fair
+32768,prefill,fp16,5,1,608.15,512,5.32438,5.32789,863.5,30.4391,fair
+32768,prefill,k3-v3-rot-l2-5-int8-ctrk,5,2,611.03,512,5.61020,5.61971,854.7,30.8305,fair

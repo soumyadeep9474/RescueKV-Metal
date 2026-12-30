@@ -23,6 +23,15 @@ itself is in [ARCHITECTURE.md](ARCHITECTURE.md).
 | [D13](#d13-whole-model-timings-on-real-text) | Whole-model timings on real text | 2026-12-27 | in force |
 | [D14](#d14-default-pool-5-of-tokens-in-int8-rows) | Default pool: 5% of tokens in INT8 rows | 2026-12-27 | in force |
 | [D15](#d15-decode-attention-a-block-at-a-time) | Decode attention a block at a time | 2026-12-27 | in force |
+| [D16](#d16-model-files-are-checked-before-the-gpu-sees-them) | Model files are checked before the GPU sees them | 2026-12-29 | in force |
+| [D17](#d17-prompt-text-cannot-become-control-tokens) | Prompt text cannot become control tokens | 2026-12-29 | in force |
+| [D18](#d18-the-tokenizer-normalizes-to-nfc) | The tokenizer normalizes to NFC | 2026-12-29 | in force |
+| [D19](#d19-errors-are-thrown-and-memory-is-counted-first) | Errors are thrown, and memory is counted first | 2026-12-29 | in force |
+| [D20](#d20-a-nan-or-an-infinity-cannot-hide-in-the-cache) | A NaN or an infinity cannot hide in the cache | 2026-12-29 | in force |
+| [D21](#d21-a-seal-in-three-passes) | A seal in three passes | 2026-12-29 | in force |
+| [D22](#d22-activations-beyond-fp16) | Activations beyond FP16 | 2026-12-29 | in force |
+| [D23](#d23-a-portable-part-a-fuzzer-and-strict-validation) | A portable part, a fuzzer and strict validation | 2026-12-29 | in force |
+| [D24](#d24-result-files-are-never-overwritten-or-mixed) | Result files are never overwritten or mixed | 2026-12-29 | in force |
 
 ## D1. Zero dependencies
 
@@ -452,3 +461,238 @@ benchmarks select it with a profile ending in `@tok`.
   rescued vector after its main loop.
 - A new test, `decode_group_sizes`, checks 1, 2 and 4 query heads per KV
   head on the block kernel and 8 on the per-token kernel.
+
+## D16. Model files are checked before the GPU sees them
+
+*2026-12-29.*
+
+**Problem.** The parser trusted the file. With the untouched code
+([`findings_before.txt`](results/hardening/findings_before.txt)):
+
+- a tensor offset near 2^64, and a shape of [2^33, 2^33], passed the bounds
+  check because the sums wrapped; a tensor without dimensions crashed the
+  program; an alignment of 0 placed the tensors inside the header;
+- a getter returned 0 for a key of another type;
+- shapes were never compared with the metadata. Buffers are sized from the
+  metadata, but the kernels write as many rows as the tensor has: a file with
+  an oversized `attn_q` made `matvec_q4k` write past the end of its buffer.
+
+The same kind of overflow was found twice in llama.cpp's GGUF parser
+([CVE-2025-53630](https://github.com/ggml-org/llama.cpp/security/advisories/GHSA-vgg9-87g3-85w8),
+[CVE-2026-27940](https://github.com/ggml-org/llama.cpp/security/advisories/GHSA-3p4r-fq3f-q74v)).
+
+**Decision.**
+
+- `gguf.cpp` checks every count, length, type, dimension and offset, and the
+  alignment, with overflow-checked arithmetic. Duplicate names are refused.
+- `qwen3_config.cpp` requires exactly the tensors of a Qwen3 model, with the
+  shapes the metadata implies, before anything is allocated.
+- F16 matrices, which the GEMM kernel always supported, are accepted. A head
+  grouping the kernels cannot tile, such as the 5 query heads per KV head of
+  Qwen3-14B, is refused here and not at the first prefill.
+
+**What followed.** Qwen3-8B, whose `attn_v` matrices are F16, now loads.
+Every refusal has a test in the `gguf` group.
+
+## D17. Prompt text cannot become control tokens
+
+*2026-12-29.*
+
+**Problem.** The prompt was pasted into the chat template and encoded in one
+piece with control tokens on. A prompt containing `<|im_end|>` and
+`<|im_start|>system` opened a system turn. The evaluation tasks encoded their
+filler text the same way.
+
+**Decision.** `chat.cpp` writes the control tokens of the template by id.
+System and user text are encoded apart from it, with control tokens off.
+User-defined tokens such as `<think>` and `<tool_call>` are still
+recognized: the reference tokenizer does not treat them as special, and they
+open or close no turn. `--raw` keeps the old behaviour, for prompts that
+bring their own template.
+
+**What followed.** Token ids of ordinary prompts did not change: the outputs
+of the old and the new program are identical
+([`outputs_old_vs_new.txt`](results/hardening/outputs_old_vs_new.txt)).
+
+## D18. The tokenizer normalizes to NFC
+
+*2026-12-29.*
+
+**Problem.** Qwen's reference tokenizer applies the Unicode normalization
+form C before it splits the text (`Qwen2Converter` and `tokenization_qwen2.py`
+in Hugging Face transformers 4.51.3). This tokenizer did not. Ollama does not
+either ([`ollama_nfc.txt`](results/hardening/ollama_nfc.txt)), so comparing counts with Ollama ([D8](#d8-tokenizer-check-without-token-ids))
+could not show it. Separately, the merge loop was quadratic in the length of
+a word, and its cache of words grew without limit.
+
+**Decision.**
+
+- `nfc.cpp` implements NFC with tables generated from macOS
+  (`scripts/gen_nfc.swift`). Special tokens are split off first; the
+  reference's order of the two steps was not verified.
+- The pairs of a word wait in a heap, so a word of n bytes takes O(n log n).
+  The word cache is gone.
+
+**Check.**
+
+- Against ICU: 1,102,075 code points and 6,000,000 random sequences, no
+  difference ([`nfc_vs_icu.txt`](results/hardening/nfc_vs_icu.txt)).
+- On 45 texts in about 40 languages, the token ids are the same as before
+  for 43. The Hindi and the Polish text differ, only through NFC
+  ([`token_ids_old_vs_new.txt`](results/hardening/token_ids_old_vs_new.txt)).
+
+## D19. Errors are thrown, and memory is counted first
+
+*2026-12-29.*
+
+**Problem.** Library code called `exit()`. A malformed number on the command
+line ended in an uncaught exception, `--ctx` was cut to 32 bits without a
+word, and nothing compared it with the trained context. The buffers were
+allocated and filled before the working-set check, so an oversized `--ctx`
+could push the Mac into swap before it was refused.
+
+**Decision.**
+
+- The engine throws `rkv::Error`. Buffers free themselves, so a failed
+  construction leaves nothing behind. Only the programs print and exit.
+- `cache_config.cpp` computes the size of every cache buffer. The program
+  adds weights and activations, and refuses before allocating. A test
+  compares the computed sizes with the allocated ones.
+- A failed forward leaves the cache marked as half written. It takes no
+  further tokens until `reset()` or `restore()`.
+- `restore()` takes only a state its own cache saved, and only while the
+  tokens it relies on are unchanged. Before, it accepted a state of another
+  profile, and one whose sealed blocks had been overwritten.
+
+The one exception: `RESCUEKV_GPU_TIMEOUT` still ends the process with code
+75. A command buffer that hangs may go on writing to its buffers, so there is
+nothing safe to return to.
+
+## D20. A NaN or an infinity cannot hide in the cache
+
+*2026-12-29.*
+
+**Problem.** A vector holding a NaN was stored as zeros with error 0. It
+looked perfect and was never rescued. The sampler did not notice NaN logits
+either: with a NaN in first place, greedy decoding returned token 0.
+
+**Decision.**
+
+- The quantizer gives such a vector a NaN scale and an infinite error, on the
+  GPU and in the reference. The seal counts it and always sends it to the
+  pool, like a sink. If the pool is full, it reads back as NaN.
+- The Key mean leaves such vectors out, and the merge step passes a NaN on
+  instead of dropping it as an empty partial.
+- NaN logits are an error. The program warns, and the evaluation stops, when
+  the cache holds vectors that are not finite.
+
+## D21. A seal in three passes
+
+*2026-12-29. Changes the seal of phase 5.*
+
+**Problem.** When a seal wanted more pool rows than were left, the blocks
+that claimed first got them. Which ones those were depended on a race between
+threadgroups, so the kept vectors were not the worst ones, and the result
+changed from run to run. In a test with 3,433 vectors for 1,200 rows, 1 of 12
+runs gave identical bytes, and about 1,500 decisions differed from the
+largest errors ([`overflow_before.txt`](results/hardening/overflow_before.txt)).
+
+**Options.**
+
+- Sort the errors of the seal on the GPU. More work than needed.
+- Find the threshold from the 64-bin histogram. Not exact.
+- Give every vector a 16-bit key and find the key where the pool runs out
+  with two 256-bin histograms, one per byte. Exact, with ties settled by
+  position.
+
+**Decision.** The third. `rkv_seal` scores, `rkv_assign` hands out the rows,
+`rkv_rescue` copies them ([ARCHITECTURE.md](ARCHITECTURE.md#append-and-seal-rescuekv_appendmetal)).
+Fake quantization uses the same second pass, so both make the same decisions.
+
+**Data** (one layer, median of 60 runs, 5% INT8 pool;
+[`seal_before.csv`](results/hardening/seal_before.csv),
+[`seal_after.csv`](results/hardening/seal_after.csv)):
+
+| | one kernel | three passes |
+|---|---:|---:|
+| seal of a 512-token chunk | 0.0361 ms | 0.0439 ms |
+| seal of one decode block | 0.0055 ms | 0.0104 ms |
+| runs of 12 with identical bytes, pool overflowing | 1 | 12 |
+| decisions that differ from the CPU | about 1,500 | 0 |
+
+**What follows.** Over 36 layers the difference is 0.28 ms per 512-token
+chunk and 0.18 ms per 32 decoded tokens, against 3,614 ms and 32 × 68.2 ms at
+32K. Without an overflow, the outputs are byte for byte those of the old
+seal.
+
+## D22. Activations beyond FP16
+
+*2026-12-29.*
+
+**Problem.** The first run of Qwen3-8B gave NaN logits for prompts starting
+with "import". The matrix units read activations in FP16, whose largest
+number is 65,504. The CPU reference shows 103,221 at the input of `ffn_down`
+in layer 2 for that one token. No other token tried exceeds 10,358 on the 8B
+and 4,085 on the 4B
+([`activation_maxima.txt`](results/hardening/activation_maxima.txt)).
+
+**Options.**
+
+- Clamp to 65,504. Finite, but wrong.
+- Scale every row by a constant. It costs precision on every token.
+- Scale only the rows that need it, by a power of two. Exact.
+
+**Decision.** The third. `swiglu` finds each token's largest element and
+writes 1 or a power of two; `gemm_tensor` applies it on conversion and
+divides the output by it.
+
+**Check.** A new test makes the MLP activations of a tiny model 10^4 to
+4·10^6 times larger. Without the scale all six cases are infinite; with it
+the worst error against the CPU is 2.3e-3, as for normal activations
+([`fp16_overflow_before.txt`](results/hardening/fp16_overflow_before.txt),
+[`tests.txt`](results/hardening/tests.txt)). The 8B passes the model tests,
+and its first greedy token equals Ollama's on all 20 prompts
+([`tests_8b.txt`](results/hardening/tests_8b.txt)).
+
+## D23. A portable part, a fuzzer and strict validation
+
+*2026-12-29.*
+
+**Decision.**
+
+- Everything that needs no GPU builds without Metal on any machine:
+  the parser, tokenizer, sampler, policy, command line and CPU reference,
+  with their tests (`rescuekv_portable_tests`).
+- Apple's clang has no libFuzzer. `tests/fuzz.cpp` mutates valid model files
+  and texts with a fixed seed, so every case can be replayed. A million of
+  each run under AddressSanitizer and UBSan without a report
+  ([`fuzz.txt`](results/hardening/fuzz.txt)).
+
+**Finding.** Metal's shader validation reports a fault to the system log and
+lets the program go on. A test run under it can pass while a kernel writes
+out of bounds: the old program did, with the file of
+[D16](#d16-model-files-are-checked-before-the-gpu-sees-them), and exited with
+status 0. The runs under the validation layers recorded so far would not have
+shown such a fault. Two more variables make a fault visible and fatal
+(README, [Test](README.md#test)); the suite passes with them
+([`tests_validation.txt`](results/hardening/tests_validation.txt)).
+Validation also does not see stores made through tensors. Only `gemm_tensor`
+makes them, so its test now surrounds the output with guard values.
+
+## D24. Result files are never overwritten or mixed
+
+*2026-12-29.*
+
+**Problem.** The programs overwrote an existing CSV, and `reproduce.sh`
+deleted some. An interrupted evaluation resumed by profile name alone, so
+another text, seed or model silently reused old rows. Twenty files in
+`results/` contain the path of a home folder.
+
+**Decision.**
+
+- A results file is created, never overwritten. `ppl` and `tasks` may
+  continue a file only if its key is the same: model, text and program by
+  SHA-256, and every setting.
+- Files are recorded by name, size and SHA-256, without their folder. The old
+  files stay as they are.
+- `reproduce.sh` writes every run to a new folder.

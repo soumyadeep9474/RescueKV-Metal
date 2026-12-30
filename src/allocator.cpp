@@ -3,7 +3,19 @@
 #include <cstdio>
 #include <cstring>
 
+#include "error.h"
+
 namespace rkv {
+
+Buffer::~Buffer() {
+  if (owner_) owner_->free(*this);
+}
+
+void Allocator::own(Buffer& b, const std::string& category) {
+  b.owner_ = this;
+  dev_.add_resident(b.get());
+  recs_[b.get()] = {category, b.get()->allocatedSize()};
+}
 
 Buffer Allocator::alloc(const std::string& category, size_t bytes) {
   if (bytes == 0) bytes = 16;
@@ -11,20 +23,18 @@ Buffer Allocator::alloc(const std::string& category, size_t bytes) {
     fatal("buffer of " + std::to_string(bytes) + " bytes for " + category + " exceeds maxBufferLength " +
           std::to_string(dev_.max_buffer_length()));
   Buffer out;
-  out.b = NS::TransferPtr(dev_.mtl()->newBuffer(bytes, MTL::ResourceStorageModeShared));
-  if (!out.b) fatal("cannot allocate " + std::to_string(bytes) + " bytes for " + category);
+  out.b_ = NS::TransferPtr(dev_.mtl()->newBuffer(bytes, MTL::ResourceStorageModeShared));
+  if (!out.b_) fatal("cannot allocate " + std::to_string(bytes) + " bytes for " + category);
   std::memset(out.data(), 0, bytes);
-  dev_.add_resident(out.get());
-  recs_[out.get()] = {category, out.get()->allocatedSize()};
+  own(out, category);
   return out;
 }
 
 Buffer Allocator::wrap(const std::string& category, void* ptr, size_t bytes) {
   Buffer out;
-  out.b = NS::TransferPtr(dev_.mtl()->newBuffer(ptr, bytes, MTL::ResourceStorageModeShared, nullptr));
-  if (!out.b) fatal("cannot wrap " + std::to_string(bytes) + " bytes for " + category + " without copying");
-  dev_.add_resident(out.get());
-  recs_[out.get()] = {category, out.get()->allocatedSize()};
+  out.b_ = NS::TransferPtr(dev_.mtl()->newBuffer(ptr, bytes, MTL::ResourceStorageModeShared, nullptr));
+  if (!out.b_) fatal("cannot wrap " + std::to_string(bytes) + " bytes for " + category + " without copying");
+  own(out, category);
   return out;
 }
 
@@ -32,7 +42,8 @@ void Allocator::free(Buffer& b) {
   if (!b) return;
   dev_.remove_resident(b.get());
   recs_.erase(b.get());
-  b.b.reset();
+  b.b_.reset();
+  b.owner_ = nullptr;
 }
 
 uint64_t Allocator::allocated(const std::string& category) const {

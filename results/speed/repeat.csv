@@ -1,0 +1,13 @@
+# rescuekv_kernels repeat, 2026-12-30T02:33:14
+# device Apple M5, engine 049c1ae94b57d1e1
+# conditions at start: power AC Power, low power mode off, thermal state fair, idle sleep blocked, macOS Version 27.0 (Build 26A428)
+# Metal validation: off
+# one layer, 32 query heads, 8 KV heads, synthetic activations; the same forward of `chunk` tokens `runs` times from the same state; differing: runs whose attention output is not bit for bit that of the first
+cache,profile,ctx,chunk,runs,differing
+fp16,fp16,32768,1,1000,0
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,32768,1,1000,0
+rescuekv,k3-v3-rot-l2-5-int8-ctrk@block,32768,1,1000,0
+rescuekv,k3-v3-rot-l2-5-int8-ctrk@tok,32768,1,1000,0
+rescuekv,k3-v3-rot-l2-2.5-ctrk,32768,1,1000,0
+rescuekv,k4-v4-rot-l2-10-int8-ctrk,32768,1,1000,0
+rescuekv,k3lm-v3lm-rot-l2-5-int8-ctrk,32768,1,1000,0

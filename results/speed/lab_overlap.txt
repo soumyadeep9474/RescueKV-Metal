@@ -1,0 +1,14 @@
+# Whole steps with independent dispatches side by side (as the engine runs them) and with every dispatch after the one before,
+# 2026-12-30, Apple M5, macOS 27.0, Qwen3-4B-Instruct-2507 (Q4_K_M), the zsh manual. Both ways in turn within a round, 24 rounds.
+fp16-64      64 tokens,   1 more:  507 dispatches, 108 of them side by side with the one before:   20.259 ms; one after the other   20.592 ms (1.0166 times, median of 24 pairs); logits equal bit for bit
+fp16       4096 tokens,   1 more:  507 dispatches, 108 of them side by side with the one before:   24.379 ms; one after the other   24.693 ms (1.0126 times, median of 24 pairs); logits equal bit for bit
+rescuekv   4096 tokens,   1 more:  543 dispatches, 144 of them side by side with the one before:   21.785 ms; one after the other   22.429 ms (1.0296 times, median of 24 pairs); logits equal bit for bit
+fp16-64      64 tokens, 512 more:  615 dispatches, 108 of them side by side with the one before:  366.894 ms; one after the other  369.843 ms (1.0073 times, median of 24 pairs); logits equal bit for bit
+fp16       4096 tokens, 512 more:  615 dispatches, 108 of them side by side with the one before:  528.094 ms; one after the other  524.792 ms (0.9893 times, median of 24 pairs); logits equal bit for bit
+rescuekv   4096 tokens, 512 more:  867 dispatches, 108 of them side by side with the one before:  633.736 ms; one after the other  634.839 ms (1.0115 times, median of 24 pairs); logits equal bit for bit
+fp16-64      64 tokens,   1 more:  507 dispatches, 108 of them side by side with the one before:   29.792 ms; one after the other   30.229 ms (1.0377 times, median of 24 pairs); logits equal bit for bit
+fp16      32768 tokens,   1 more:  507 dispatches, 108 of them side by side with the one before:   78.878 ms; one after the other   80.063 ms (1.0130 times, median of 24 pairs); logits equal bit for bit
+rescuekv  32768 tokens,   1 more:  543 dispatches, 144 of them side by side with the one before:   47.050 ms; one after the other   49.181 ms (1.0360 times, median of 24 pairs); logits equal bit for bit
+fp16-64      64 tokens, 512 more:  615 dispatches, 108 of them side by side with the one before:  508.928 ms; one after the other  514.243 ms (1.0137 times, median of 24 pairs); logits equal bit for bit
+fp16      32768 tokens, 512 more:  615 dispatches, 108 of them side by side with the one before: 2091.829 ms; one after the other 2091.302 ms (1.0037 times, median of 24 pairs); logits equal bit for bit
+rescuekv  32768 tokens, 512 more: 1227 dispatches, 108 of them side by side with the one before: 2131.747 ms; one after the other 2156.761 ms (1.0156 times, median of 24 pairs); logits equal bit for bit

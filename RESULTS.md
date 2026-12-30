@@ -5,7 +5,7 @@ from the files in [`results/`](results/). The design behind the numbers is
 in [ARCHITECTURE.md](ARCHITECTURE.md), and the choices that shaped them are
 in [DECISIONS.md](DECISIONS.md).
 
-**Status (2026-12-27).** Phases 0 to 8 are done. Phase 7 passed with
+**Status (2026-12-29).** Phases 0 to 8 are done. Phase 7 passed with
 one miss, which is documented: 32K multi-hop tracing. In phase 8 the fused
 decode kernel is faster than FP16's when timed alone, but not inside the
 model. The reason is documented with GPU timings
@@ -13,7 +13,9 @@ model. The reason is documented with GPU timings
 5% of tokens in INT8 rows ([D14](DECISIONS.md#d14-default-pool-5-of-tokens-in-int8-rows)),
 and a new decode kernel, which works a block of 32 tokens at a time, made
 a whole 32K decode step 1.33× faster than with the FP16 cache
-([after phase 8](#after-phase-8-decode-a-block-at-a-time)).
+([after phase 8](#after-phase-8-decode-a-block-at-a-time)). A review for
+correctness and security followed ([hardening](#hardening)). It fixed the
+defects listed there and left every published quality figure as it was.
 
 ## Contents
 
@@ -26,6 +28,7 @@ a whole 32K decode step 1.33× faster than with the FP16 cache
 - [Phase 7: perplexity, agreement and ablations](#phase-7-perplexity-agreement-and-ablations)
 - [Phase 8: speed](#phase-8-speed)
 - [After phase 8: decode a block at a time](#after-phase-8-decode-a-block-at-a-time)
+- [Hardening](#hardening)
 - [Measurement conditions](#measurement-conditions)
 - [Raw files](#raw-files)
 
@@ -419,6 +422,12 @@ and again with the block decode kernel (31 tests), and all passed. The
 output has no validation message: the only lines outside the test output
 are Metal's two banners confirming that API and GPU validation were on
 ([`results/tests_validation.txt`](results/tests_validation.txt)).
+
+These two runs prove less than they seem to: Metal reports a shader fault to
+the system log and lets the program go on, so a fault would not have shown
+([D23](DECISIONS.md#d23-a-portable-part-a-fuzzer-and-strict-validation)). The
+run of 2026-12-29, with faults made fatal, does show them, and passes
+([hardening](#hardening)).
 
 ## Phase 8: speed
 
@@ -864,6 +873,64 @@ Reading:
   down (0.96). This fits phase 8's explanation: work bound by GPU
   arithmetic slows when the GPU's clocks drop, and memory reads do not.
 
+## Hardening
+
+*2026-12-29. Decisions [D16](DECISIONS.md#d16-model-files-are-checked-before-the-gpu-sees-them)
+to [D24](DECISIONS.md#d24-result-files-are-never-overwritten-or-mixed), raw
+files in [`results/hardening/`](results/hardening/).*
+
+After phase 8 the code was reviewed for correctness and security. Each
+defect was shown on the old code first (commit `110e23c`), then fixed, and
+now has a test. Where the old code was right, nothing changed: outputs,
+perplexity and KL are the same as before.
+
+| Defect | Before | Now |
+|---|---|---|
+| tensor offset near 2^64, or a shape of [2^33, 2^33] | accepted; the data began 4,000 bytes before the file's mapping | refused |
+| Q4_K tensor without dimensions | crash (signal 11) | refused |
+| `general.alignment` = 0 | accepted; tensor data inside the header | refused |
+| `attn_q` with 1,024 times the rows of the metadata | a kernel wrote past its buffer | refused before any allocation |
+| user text with `<\|im_end\|>` and `<\|im_start\|>system` | opened a system turn: 3 `<\|im_start\|>` tokens instead of 2 | stays text |
+| one word of 16,000 letters | 0.33 s, growing with the square of the length | time grows as n log n |
+| decomposed Unicode text | tokenized differently from Qwen's reference; Ollama does so too ([`ollama_nfc.txt`](results/hardening/ollama_nfc.txt)) | normalized to NFC first |
+| NaN logits in first place | greedy decoding returned token 0 | an error |
+| a vector with a NaN | stored as zeros with error 0, never rescued | counted, and always rescued |
+| more rescues than pool rows (3,433 for 1,200) | the first to claim won: 1 of 12 runs gave identical bytes, 1,508 Key decisions differed from the largest errors | 12 of 12 identical, the largest errors kept |
+| an activation of 103,221 (Qwen3-8B, prompt "import") | infinite in FP16, NaN logits | scaled by a power of two |
+| `--ctx abc`; `--ctx 4294967552` | uncaught exception; silently cut to 256 | refused, exit code 2 |
+| F16 matrices (Qwen3-8B) | refused, though the README listed them | supported |
+
+Sources: [`findings_before.txt`](results/hardening/findings_before.txt),
+[`overflow_before.txt`](results/hardening/overflow_before.txt),
+[`fp16_overflow_before.txt`](results/hardening/fp16_overflow_before.txt),
+[`activation_maxima.txt`](results/hardening/activation_maxima.txt).
+
+**Checks after the changes**
+
+| Check | Result |
+|---|---|
+| all tests | 79 run, 0 failed ([`tests.txt`](results/hardening/tests.txt)) |
+| the same with validation faults made fatal | 79 run, 0 failed ([`tests_validation.txt`](results/hardening/tests_validation.txt)) |
+| 1,000,000 mutated model files and 1,000,000 mutated texts, under AddressSanitizer and UBSan | no report ([`fuzz.txt`](results/hardening/fuzz.txt)) |
+| outputs of the old and the new program, 4B model | 7 of 7 byte for byte the same ([`outputs_old_vs_new.txt`](results/hardening/outputs_old_vs_new.txt)) |
+| token ids on 45 texts | the same on 43; 2 differ only through NFC ([`token_ids_old_vs_new.txt`](results/hardening/token_ids_old_vs_new.txt)) |
+| perplexity at 32K, 5% INT8 pool | 6.6613 (+0.09%), mean KL 0.0172, as before ([`ppl_new_seal.csv`](results/hardening/ppl_new_seal.csv)) |
+| perplexity at 32K, 2.5% FP16 pool | 6.6780 (+0.34%), mean KL 0.0181, as before (same file) |
+| Qwen3-8B, Q4_K_M | the model tests pass; the first greedy token equals Ollama's on 20 of 20 prompts ([`tests_8b.txt`](results/hardening/tests_8b.txt)). Its quality with the 3-bit cache has not been measured |
+
+**Cost.** A seal now takes three passes instead of one: 0.044 ms instead of
+0.036 ms per layer for a 512-token chunk, and 0.010 ms instead of 0.006 ms
+for a decode block ([D21](DECISIONS.md#d21-a-seal-in-three-passes)).
+
+**Still open: the budget under a shift.** The pool is paced by the errors
+seen so far. In a simulation of the rescue policy with synthetic errors
+(capacity 4,096, chunks of 512, 10 seeds), errors that grow 1.5× after 75%
+of the context asked for 1,258 more rows than the pool of 1,626 has. Errors
+that shrink to 0.67× after 25% left 45% of it unused
+([`findings_before.txt`](results/hardening/findings_before.txt), number 10).
+An overflow now drops the smallest errors of a seal, but the pacing is
+unchanged.
+
 ## Measurement conditions
 
 The test machine is set to sleep after one minute idle, with Power Nap on.
@@ -907,6 +974,7 @@ are not speed results.
 | [`results/kernels_attn_block_36layers.csv`](results/kernels_attn_block_36layers.csv) | the same over 36 layers, 16K to 64K, 5% INT8 pool |
 | [`results/decode_kernel_steps/`](results/decode_kernel_steps/) | the development steps of the block kernel at 32K, one file per variant, its first line naming it |
 | [`results/e2e_block.csv`](results/e2e_block.csv), `results/e2e_block.log` | whole-model decode steps and prefill chunks after phase 8, 4K to 64K: FP16, the 5% INT8 pool with both decode kernels, the 2.5% FP16 pool with the block kernel |
+| [`results/hardening/`](results/hardening/) | the review of 2026-12-29: `findings_before.txt`, `overflow_before.txt`, `fp16_overflow_before.txt` and `activation_maxima.txt` show the defects; `tests.txt`, `tests_validation.txt`, `tests_8b.txt`, `fuzz.txt`, `outputs_old_vs_new.txt`, `token_ids_old_vs_new.txt`, `nfc_vs_icu.txt`, `ollama_nfc.txt` and `ppl_new_seal*.csv` check the fixes; `seal_before.csv` and `seal_after.csv` time the seal |
 
 To regenerate everything, run `scripts/reproduce.sh` (see the
 [README](README.md#reproducing-everything)). `scripts/tables.sh` prints the tables

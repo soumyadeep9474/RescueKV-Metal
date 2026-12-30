@@ -22,8 +22,13 @@ float from_half_bits(uint16_t b) {
 
 void quantize_row8(const uint16_t* src, int8_t* q, uint16_t* scale) {
   float amax = 0.0f;
-  for (int e = 0; e < kD; ++e) amax = std::max(amax, std::fabs(from_half_bits(src[e])));
-  const uint16_t sh = to_half_bits(amax / 127.0f);
+  bool finite = true;
+  for (int e = 0; e < kD; ++e) {
+    const float x = std::fabs(from_half_bits(src[e]));
+    finite = finite && std::isfinite(x);
+    amax = std::max(amax, x);
+  }
+  const uint16_t sh = finite ? to_half_bits(amax / 127.0f) : kHalfNan;
   const float s = from_half_bits(sh);
   for (int e = 0; e < kD; ++e)
     q[e] = s > 0.0f ? static_cast<int8_t>(std::clamp(std::nearbyint(from_half_bits(src[e]) / s), -127.0f, 127.0f)) : 0;
@@ -40,49 +45,39 @@ void dequantize_row8(const int8_t* q, uint16_t scale, float* out) {
 int code_bytes(int bits) { return kD * bits / 8; }
 
 void pack(const uint8_t* c, int bits, uint8_t* out) {
-  switch (bits) {
-    case 3:
-      for (int m = 0; m < 16; ++m) {
-        const uint8_t* e = c + 8 * m;  // lane 2m: elements 8m..8m+3, lane 2m+1: 8m+4..8m+7
-        uint32_t lo = e[0] | (e[1] << 3) | (e[2] << 6) | (e[3] << 9);
-        uint32_t hi = e[4] | (e[5] << 3) | (e[6] << 6) | (e[7] << 9);
-        uint32_t t = lo | (hi << 12);
-        out[3 * m + 0] = static_cast<uint8_t>(t);
-        out[3 * m + 1] = static_cast<uint8_t>(t >> 8);
-        out[3 * m + 2] = static_cast<uint8_t>(t >> 16);
-      }
-      break;
-    case 4:
-      for (int i = 0; i < kD / 2; ++i) out[i] = static_cast<uint8_t>(c[2 * i] | (c[2 * i + 1] << 4));
-      break;
-    case 8:
-      std::memcpy(out, c, kD);
-      break;
-    default:
-      assert(false && "bits must be 3, 4 or 8");
+  assert(bits == 2 || bits == 3 || bits == 4 || bits == 8);
+  std::memset(out, 0, static_cast<size_t>(code_bytes(bits)));
+  for (int i = 0; i < kD; ++i) {
+    uint8_t* q = out + i / 32 * 4 * bits;  // the quarter
+    const int e = i % 32, j = e / 4, k = e % 4;
+    auto put = [&](int byte, int bit, int v) { q[byte] = static_cast<uint8_t>(q[byte] | v << bit); };
+    if (bits == 8) {
+      q[e] = c[i];
+    } else if (bits == 4) {
+      put(e % 16, e / 16 * 4, c[i]);
+    } else if (bits == 2) {
+      put(4 * (j / 4) + k, j % 4 * 2, c[i]);
+    } else if (j < 6) {
+      put(4 * (j % 3) + k, j / 3 * 3, c[i]);
+    } else {
+      put(4 * (j - 6) + k, 6, c[i] & 3);
+      put(8 + k, j, c[i] >> 2);
+    }
   }
 }
 
-void unpack3_lane(const uint8_t* v, int lane, uint8_t out[4]) {
-  uint16_t b = static_cast<uint16_t>((3 * lane) >> 1);
-  uint16_t w = static_cast<uint16_t>(v[b] | (v[b + 1] << 8));
-  w = static_cast<uint16_t>(w >> (4 * (lane & 1)));
-  for (int j = 0; j < 4; ++j) out[j] = static_cast<uint8_t>((w >> (3 * j)) & 7);
-}
-
 void unpack(const uint8_t* in, int bits, uint8_t* c) {
-  switch (bits) {
-    case 3:
-      for (int lane = 0; lane < 32; ++lane) unpack3_lane(in, lane, c + 4 * lane);
-      break;
-    case 4:
-      for (int e = 0; e < kD; ++e) c[e] = static_cast<uint8_t>((in[e / 2] >> (4 * (e & 1))) & 15);
-      break;
-    case 8:
-      std::memcpy(c, in, kD);
-      break;
-    default:
-      assert(false && "bits must be 3, 4 or 8");
+  assert(bits == 2 || bits == 3 || bits == 4 || bits == 8);
+  for (int i = 0; i < kD; ++i) {
+    const uint8_t* q = in + i / 32 * 4 * bits;
+    const int e = i % 32, j = e / 4, k = e % 4;
+    int v;
+    if (bits == 8) v = q[e];
+    else if (bits == 4) v = (q[e % 16] >> (e / 16 * 4)) & 15;
+    else if (bits == 2) v = (q[4 * (j / 4) + k] >> (j % 4 * 2)) & 3;
+    else if (j < 6) v = (q[4 * (j % 3) + k] >> (j / 3 * 3)) & 7;
+    else v = q[4 * (j - 6) + k] >> 6 | ((q[8 + k] >> j) & 1) << 2;
+    c[i] = static_cast<uint8_t>(v);
   }
 }
 
@@ -121,6 +116,7 @@ void unrotate(const float* y, float* x) {
 
 float step_over_sigma(int bits) {
   switch (bits) {
+    case 2: return RKV_STEP2;
     case 3: return RKV_STEP3;
     case 4: return RKV_STEP4;
     case 8: return RKV_STEP8;
@@ -130,6 +126,7 @@ float step_over_sigma(int bits) {
 
 float level_value(int code, int bits, Levels lv) {
   if (lv == Levels::LloydMax) {
+    if (bits == 2) return RKV_LLOYD2[code];
     if (bits == 3) return RKV_LLOYD3[code];
     if (bits == 4) return RKV_LLOYD4[code];
   }
@@ -137,8 +134,8 @@ float level_value(int code, int bits, Levels lv) {
 }
 
 int quantize_code(float u, int bits, Levels lv) {
-  if (lv == Levels::LloydMax && (bits == 3 || bits == 4)) {
-    const float* t = bits == 3 ? RKV_LLOYD3_T : RKV_LLOYD4_T;
+  if (lv == Levels::LloydMax && bits <= 4) {
+    const float* t = bits == 2 ? RKV_LLOYD2_T : bits == 3 ? RKV_LLOYD3_T : RKV_LLOYD4_T;
     const int n = (1 << bits) - 1;
     int code = 0;
     for (int j = 0; j < n; ++j) code += (u >= t[j]) ? 1 : 0;
@@ -150,37 +147,77 @@ int quantize_code(float u, int bits, Levels lv) {
   return static_cast<int>(std::clamp(f, 0.0f, static_cast<float>(hi)));
 }
 
-void quantize(const float* x, int bits, Levels lv, Stream s, Quantized& q) {
+namespace {
+
+// As rkv_aim in common.h. A code c stands for unit * (c - middle), and that of
+// element i may be from lo[i] to lo[i] + more.
+void aim_codes(const float* x, const float* to, double unit, double middle, const uint8_t* lo, int more, uint8_t* codes) {
+  double tt = 0, along = 0, u[kD], r[kD];
+  for (int i = 0; i < kD; ++i) tt += double(to[i]) * to[i];
+  if (!(tt > 0) || !std::isfinite(tt)) return;
+  for (int i = 0; i < kD; ++i) {
+    u[i] = to[i] / std::sqrt(tt);
+    r[i] = x[i] - unit * (codes[i] - middle);
+    along += u[i] * r[i];
+  }
+  for (int step = 0; step < RKV_AIM_STEPS; ++step) {
+    double most = 0;
+    int at = 0, by = 0;
+    for (int i = 0; i < kD; ++i) {
+      const int way = along * u[i] > 0 ? 1 : -1;
+      if (codes[i] + way < lo[i] || codes[i] + way > lo[i] + more) continue;
+      const double d = way * unit, du = d * u[i], worth = d * (2 * r[i] - d) + double(RKV_AIM_WEIGHT) * du * (2 * along - du);
+      if (worth > most) most = worth, at = i, by = way;
+    }
+    if (by == 0) return;
+    codes[at] = static_cast<uint8_t>(codes[at] + by);
+    r[at] -= by * unit;
+    along -= by * unit * u[at];
+  }
+}
+
+}  // namespace
+
+// Sums are made in double precision: where the GPU differs, it is its own
+// rounding, not that of the reference.
+void quantize(const float* x, int bits, Levels lv, Scale s, Quantized& q, const Aim& aim) {
   if (lv == Levels::LloydMax && bits == 8) lv = Levels::Uniform;
-  float xx = 0;
-  for (int i = 0; i < kD; ++i) xx += x[i] * x[i];
-  q.xx = xx;
-  if (!(xx > 0)) {
+  double sum = 0;
+  for (int i = 0; i < kD; ++i) sum += double(x[i]) * x[i];
+  const float xx = q.xx = static_cast<float>(sum);
+  if (!(xx > 0) || !std::isfinite(xx)) {
+    const bool zero = xx == 0;
     for (int i = 0; i < kD; ++i) q.codes[i] = static_cast<uint8_t>(1 << (bits - 1));
-    q.scale_bits = 0; q.scale = 0; q.xc = 0; q.cc = 0; q.err = 0; q.cosine = 1;
+    q.scale_bits = zero ? 0 : kHalfNan;
+    q.scale = from_half_bits(q.scale_bits);
+    q.err = zero ? 0 : INFINITY;
+    q.xc = 0; q.cc = 0; q.cosine = 1;
     return;
   }
   const float sigma = std::sqrt(xx * (1.0f / kD));
   // The GPU uses the same expressions: one reciprocal, then a multiply.
   const float inv = lv == Levels::LloydMax ? 1.0f / sigma : 1.0f / (step_over_sigma(bits) * sigma);
-  float xc = 0, cc = 0;
-  for (int i = 0; i < kD; ++i) {
-    int code = quantize_code(x[i] * inv, bits, lv);
-    q.codes[i] = static_cast<uint8_t>(code);
-    float c = level_value(code, bits, lv);
-    xc += x[i] * c;
-    cc += c * c;
+  for (int i = 0; i < kD; ++i) q.codes[i] = static_cast<uint8_t>(quantize_code(x[i] * inv, bits, lv));
+  double xc, cc;
+  for (bool done = !aim.to || lv != Levels::Uniform;; done = true) {
+    xc = cc = 0;
+    for (int i = 0; i < kD; ++i) {
+      const double c = level_value(q.codes[i], bits, lv);
+      xc += x[i] * c;
+      cc += c * c;
+    }
+    q.xc = static_cast<float>(xc);
+    q.cc = static_cast<float>(cc);
+    const float scale = static_cast<float>(s == Scale::Unbiased ? sum / xc : xc / cc);
+    q.scale_bits = to_half_bits(std::min(scale, 65504.0f));
+    q.scale = from_half_bits(q.scale_bits);
+    if (done) break;
+    const uint8_t lo[kD] = {};
+    aim_codes(x, aim.to, q.scale, 0.5 * ((1 << bits) - 1), lo, (1 << bits) - 1, q.codes);
   }
-  q.xc = xc;
-  q.cc = cc;
-  float scale = (s == Stream::K) ? xx / xc : xc / cc;
-  scale = std::min(scale, 65504.0f);
-  q.scale_bits = to_half_bits(scale);
-  q.scale = from_half_bits(q.scale_bits);
-  const float sc = q.scale;
-  float e2 = xx - 2.0f * sc * xc + sc * sc * cc;
-  q.err = std::sqrt(std::max(e2, 0.0f));
-  q.cosine = xc / std::sqrt(xx * cc);
+  const double sc = q.scale;
+  q.err = static_cast<float>(std::sqrt(std::max(sum - 2 * sc * xc + sc * sc * cc, 0.0)));
+  q.cosine = static_cast<float>(xc / std::sqrt(sum * cc));
 }
 
 void dequantize(const uint8_t* codes, float scale, int bits, Levels lv, float* out) {
@@ -188,19 +225,128 @@ void dequantize(const uint8_t* codes, float scale, int bits, Levels lv, float* o
   for (int i = 0; i < kD; ++i) out[i] = scale * level_value(codes[i], bits, lv);
 }
 
-void affine_roundtrip(const float* x, int bits, float* out) {
-  float mn = x[0], mx = x[0];
-  for (int i = 1; i < kD; ++i) { mn = std::min(mn, x[i]); mx = std::max(mx, x[i]); }
-  const int hi = (1 << bits) - 1;
-  const float step = round_to_half((mx - mn) / static_cast<float>(hi));
-  const float zero = round_to_half(mn);
-  if (!(step > 0)) {
-    for (int i = 0; i < kD; ++i) out[i] = zero;
+namespace {
+
+// The scale of a uniform code with this many levels for a standard normal
+// value: the least-squares one (full = 0), the unbiased one (1), or between.
+double normal_scale(int levels, double step, double full, double* error = nullptr) {
+  auto density = [](double x) { return std::exp(-0.5 * x * x) * 0.3989422804014327; };
+  auto below = [](double x) { return 0.5 * std::erfc(-x * 0.7071067811865476); };
+  double xc = 0, cc = 0;
+  for (int i = 0; i < levels; ++i) {
+    const double lo = (i - levels / 2) * step, hi = lo + step, c = i - 0.5 * (levels - 1);
+    const double p0 = i == 0 ? 0 : below(lo), p1 = i == levels - 1 ? 1 : below(hi);
+    const double d0 = i == 0 ? 0 : density(lo), d1 = i == levels - 1 ? 0 : density(hi);
+    xc += c * (d0 - d1);
+    cc += c * c * (p1 - p0);
+  }
+  const double scale = full == 1 ? 1.0 / xc : full == 0 ? xc / cc : xc / cc * std::pow(cc / (xc * xc), full);
+  if (error) *error = std::sqrt(1 - 2 * scale * xc + scale * scale * cc);
+  return scale;
+}
+
+double full_of(Scale s) { return s == Scale::Unbiased ? 1 : 0; }
+
+float nested_level(int code, int bits) { return static_cast<float>(code) - 0.5f * static_cast<float>((1 << bits) - 1); }
+
+}  // namespace
+
+float nested_gain(const Nested& n, int bits, double full) {
+  const double f = static_cast<double>(1 << (bits - n.base));
+  return static_cast<float>(normal_scale(1 << bits, n.step / f, full) * f / normal_scale(1 << n.base, n.step, full));
+}
+
+float nested_gain(const Nested& n, int bits, Scale s) { return nested_gain(n, bits, full_of(s)); }
+
+double nested_error(const Nested& n, int bits, double full) {
+  double error;
+  normal_scale(1 << bits, n.step / static_cast<double>(1 << (bits - n.base)), full, &error);
+  return error;
+}
+
+double nested_error(const Nested& n, int bits, Scale s) { return nested_error(n, bits, full_of(s)); }
+
+double nested_noise(const Nested& n, int bits, Scale s) {
+  const double e = nested_error(n, bits, s) / normal_scale(1 << n.base, n.step, full_of(s));
+  return e * e;
+}
+
+void quantize_nested(const float* x, const Nested& n, int bits, Scale s, Quantized& q, const Aim& aim) {
+  double sum = 0;
+  for (int i = 0; i < kD; ++i) sum += double(x[i]) * x[i];
+  const float xx = q.xx = static_cast<float>(sum);
+  if (!(xx > 0) || !std::isfinite(xx)) {
+    const bool zero = xx == 0;
+    for (int i = 0; i < kD; ++i) q.codes[i] = static_cast<uint8_t>(1 << (bits - 1));
+    q.scale_bits = zero ? 0 : kHalfNan;
+    q.scale = from_half_bits(q.scale_bits);
+    q.err = zero ? 0 : INFINITY;
+    q.xc = 0; q.cc = 0; q.cosine = 1;
     return;
   }
+  const float inv = 1.0f / (n.step * std::sqrt(xx * (1.0f / kD)));
+  uint8_t lo[kD] = {};
+  for (int i = 0; i < kD; ++i) q.codes[i] = static_cast<uint8_t>(quantize_code(x[i] * inv, n.base, Levels::Uniform));
+  for (bool done = !aim.to;; done = true) {  // the base code
+    double xc = 0, cc = 0;
+    for (int i = 0; i < kD; ++i) {
+      const double c = nested_level(q.codes[i], n.base);
+      xc += x[i] * c;
+      cc += c * c;
+    }
+    q.xc = static_cast<float>(xc);
+    q.cc = static_cast<float>(cc);
+    q.scale_bits = to_half_bits(std::min(static_cast<float>(s == Scale::Unbiased ? sum / xc : xc / cc), 65504.0f));
+    q.scale = from_half_bits(q.scale_bits);
+    if (done) break;
+    aim_codes(x, aim.to, q.scale, 0.5 * ((1 << n.base) - 1), lo, (1 << n.base) - 1, q.codes);
+  }
+  // The rest: bit by bit, or all at once.
+  for (int from = n.base, to; from < bits; from = to) {
+    to = aim.to && aim.all ? from + 1 : bits;
+    const int parts = 1 << (to - from), left = 1 << (to - n.base);
+    for (int i = 0; i < kD; ++i) {
+      lo[i] = static_cast<uint8_t>(q.codes[i] * parts);
+      const float u = std::floor(x[i] * inv * static_cast<float>(left)) + static_cast<float>(1 << (to - 1));
+      q.codes[i] = static_cast<uint8_t>(std::clamp(u, float(lo[i]), float(lo[i] + parts - 1)));
+    }
+    if (aim.to && aim.all) aim_codes(x, aim.to, double(q.scale) * nested_gain(n, to, s) / left, 0.5 * ((1 << to) - 1), lo, 1, q.codes);
+  }
+  float y[kD];
+  double e2 = 0, xy = 0, yy = 0;
+  dequantize_nested(q.codes, q.scale, n, bits, s, y);
   for (int i = 0; i < kD; ++i) {
-    float c = std::clamp(std::nearbyint((x[i] - zero) / step), 0.0f, static_cast<float>(hi));
-    out[i] = zero + c * step;
+    e2 += (double(x[i]) - y[i]) * (double(x[i]) - y[i]);
+    xy += double(x[i]) * y[i];
+    yy += double(y[i]) * y[i];
+  }
+  q.err = static_cast<float>(std::sqrt(e2));
+  q.cosine = static_cast<float>(xy / std::sqrt(sum * yy));
+}
+
+void add_plane(const uint8_t* row, uint8_t* codes) {
+  for (int e = 0; e < kD; ++e) {
+    const int quarter = e / 32, bit = 8 * (e % 4) + e % 32 / 4;
+    codes[e] = static_cast<uint8_t>(codes[e] << 1 | (row[quarter * 4 + bit / 8] >> (bit % 8) & 1));
+  }
+}
+
+void dequantize_nested(const uint8_t* codes, float scale, const Nested& n, int bits, Scale s, float* out) {
+  const float sc = scale * nested_gain(n, bits, s) / static_cast<float>(1 << (bits - n.base));
+  for (int i = 0; i < kD; ++i) out[i] = sc * nested_level(codes[i], bits);
+}
+
+void affine_group(float* x, int n, int stride, int bits) {
+  float mn = x[0], mx = x[0];
+  for (int i = 1; i < n; ++i) {
+    mn = std::min(mn, x[i * stride]);
+    mx = std::max(mx, x[i * stride]);
+  }
+  const float top = static_cast<float>((1 << bits) - 1);
+  const float step = round_to_half((mx - mn) / top), lo = round_to_half(mn);
+  for (int i = 0; i < n; ++i) {
+    float& v = x[i * stride];
+    v = step > 0 ? lo + std::clamp(std::nearbyint((v - lo) / step), 0.0f, top) * step : lo;
   }
 }
 

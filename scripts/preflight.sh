@@ -109,6 +109,13 @@ static const char* tname(uint32_t t) {
     case 7: return "Q5_1"; case 8: return "Q8_0"; case 10: return "Q2_K"; case 11: return "Q3_K"; case 12: return "Q4_K";
     case 13: return "Q5_K"; case 14: return "Q6_K"; case 15: return "Q8_K"; case 30: return "BF16"; default: return "other"; }
 }
+// Keys and strings come from the file: a line break in one would forge a line
+// of this output, and an escape sequence could drive the terminal.
+static std::string clean(std::string s) {
+  if (s.size() > 100) s = s.substr(0, 100) + "...";
+  for (char& c : s) if ((unsigned char)c < 32 || c == 127) c = ' ';
+  return s;
+}
 static void value(Rd& r, uint32_t ty, const std::string& key, bool print) {
   char buf[128] = {0};
   switch (ty) {
@@ -123,9 +130,9 @@ static void value(Rd& r, uint32_t ty, const std::string& key, bool print) {
     case 10: std::snprintf(buf, sizeof buf, "%llu", (unsigned long long)r.get<uint64_t>()); break;
     case 11: std::snprintf(buf, sizeof buf, "%lld", (long long)r.get<int64_t>()); break;
     case 12: std::snprintf(buf, sizeof buf, "%g", r.get<double>()); break;
-    case 8: { std::string s = r.str(); if (s.size() > 100) s = s.substr(0, 100) + "..."; for (char& c : s) if (c == '\n') c = ' ';
-              if (print) std::printf("%s = %s\n", key.c_str(), s.c_str()); return; }
+    case 8: { const std::string s = clean(r.str()); if (print) std::printf("%s = %s\n", key.c_str(), s.c_str()); return; }
     case 9: { uint32_t et = r.get<uint32_t>(); uint64_t cnt = r.get<uint64_t>();
+              if (et == 9) { r.ok = false; return; }  // the engine refuses arrays of arrays too
               for (uint64_t i = 0; i < cnt && r.ok; ++i) value(r, et, key, false);
               if (print) std::printf("%s = [array of %llu, type %u]\n", key.c_str(), (unsigned long long)cnt, et); return; }
     default: r.ok = false; return;
@@ -142,10 +149,10 @@ int main(int argc, char** argv) {
   if (r.get<uint32_t>() != 0x46554747u) { std::printf("error = not a GGUF file\n"); return 1; }
   uint32_t ver = r.get<uint32_t>(); uint64_t nt = r.get<uint64_t>(), nkv = r.get<uint64_t>();
   std::printf("gguf.version = %u\ngguf.tensor_count = %llu\nfile.size_bytes = %lld\n", ver, (unsigned long long)nt, (long long)st.st_size);
-  for (uint64_t i = 0; i < nkv && r.ok; ++i) { std::string k = r.str(); uint32_t ty = r.get<uint32_t>(); value(r, ty, k, true); }
+  for (uint64_t i = 0; i < nkv && r.ok; ++i) { std::string k = clean(r.str()); uint32_t ty = r.get<uint32_t>(); value(r, ty, k, r.ok); }
   std::map<std::string, int> types;
   for (uint64_t i = 0; i < nt && r.ok; ++i) {
-    r.str(); uint32_t nd = r.get<uint32_t>(); for (uint32_t d = 0; d < nd; ++d) r.get<uint64_t>();
+    r.str(); uint32_t nd = r.get<uint32_t>(); for (uint32_t d = 0; d < nd && r.ok; ++d) r.get<uint64_t>();
     types[tname(r.get<uint32_t>())]++; r.get<uint64_t>();
   }
   std::printf("tensor.types =");
@@ -171,15 +178,19 @@ for tag in $TAGS; do
   fi
   magic=$(head -c 4 "$path" 2>/dev/null)
   "$T/gguf_info" "$path" > "$T/info" 2>&1
-  arch=$(sed -n 's/^general\.architecture = //p' "$T/info")
-  ctx=$(sed -n "s/^${arch}\.context_length = //p" "$T/info")
-  size=$(sed -n 's/^file\.size_bytes = //p' "$T/info")
-  types=$(sed -n 's/^tensor\.types = //p' "$T/info")
+  # All of this comes from the file, so none of it may reach a program text or
+  # shell arithmetic unchecked.
+  arch=$(sed -n 's/^general\.architecture = //p' "$T/info" | head -1)
+  case "$arch" in *[!A-Za-z0-9_-]*) arch="invalid" ;; esac
+  ctx=$(sed -n "s/^${arch}\.context_length = //p" "$T/info" | head -1)
+  size=$(sed -n 's/^file\.size_bytes = //p' "$T/info" | head -1)
+  case "$size" in *[!0-9]*) size=0 ;; esac
+  types=$(sed -n 's/^tensor\.types =//p' "$T/info" | tail -1)
   echo "  $tag: magic=$magic arch=$arch context_length=$ctx size=$(( ${size:-0} / 1000000 )) MB"
   echo "    file:  $path"
   echo "    types: $types"
   for k in block_count attention.head_count attention.head_count_kv attention.key_length embedding_length rope.freq_base attention.layer_norm_rms_epsilon; do
-    v=$(sed -n "s/^${arch}\.${k} = //p" "$T/info"); [ -n "$v" ] && echo "    ${arch}.${k} = $v"
+    v=$(sed -n "s/^${arch}\.${k} = //p" "$T/info" | head -1); [ -n "$v" ] && echo "    ${arch}.${k} = $v"
   done
   SEEN="$SEEN $tag($arch)"
   if [ "$magic" = "GGUF" ] && [ "$arch" = "qwen3" ]; then

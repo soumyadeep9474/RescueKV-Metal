@@ -16,7 +16,9 @@
 #include "../src/device.h"
 #include "../src/kv_cache.h"
 #include "../src/ref/cache_ref.h"
+#include "../src/ref/mean_ref.h"
 #include "../src/ref/quant_ref.h"
+#include "../src/rope_mean.h"
 #include "runner.h"
 #include "util.h"
 
@@ -59,11 +61,12 @@ float norm_of(const uint16_t* h) {
 // Per-head mean over positions [1, 512), summed in position order like rkv_mean.
 std::vector<float> head_means(const std::vector<uint16_t>& K, int H, int T) {
   std::vector<float> mu(size_t(H) * 128, 0.0f);
+  const int n = std::min(T, 512);
   for (int h = 0; h < H; ++h) {
     float acc[128] = {};
-    for (int t = 1; t < 512; ++t)
+    for (int t = 1; t < n; ++t)
       for (int d = 0; d < 128; ++d) acc[d] += ref::from_half_bits(K[(size_t(h) * T + t) * 128 + d]);
-    for (int d = 0; d < 128; ++d) mu[size_t(h) * 128 + d] = acc[d] / 511.0f;
+    for (int d = 0; d < 128; ++d) mu[size_t(h) * 128 + d] = acc[d] / float(n - 1);
   }
   return mu;
 }
@@ -91,19 +94,26 @@ bool region_untouched(const Buffer& b, size_t bytes) {
 struct SealCase {
   int H = 8, T = 1024;
   int kbits = 3, vbits = 3;
-  bool lloyd = false, center = false, stats = false;
-  uint32_t trigger = RKV_TRIG_L2, sg = 8, slots = 0, layer = 5;
-  bool sinks = true, pool = true, count = true, pool8 = false;
+  bool lloyd = false, center = false, stats = false, vunbiased = false;
+  uint32_t trigger = RKV_TRIG_L2, slots = 0, layer = 5;
+  bool sinks = true, count = true, pool8 = false;
   RkvTau tau[2] = {};
   ref::StreamFormat fmt(int s) const {
-    return {s == 0 ? kbits : vbits, lloyd ? ref::Levels::LloydMax : ref::Levels::Uniform};
+    return {s == 0 ? kbits : vbits, lloyd ? ref::Levels::LloydMax : ref::Levels::Uniform,
+            s == 0 || vunbiased ? ref::Scale::Unbiased : ref::Scale::LeastSquares};
   }
 };
 
-// Output buffers of one rkv_seal dispatch, each with guard bytes around it.
+// Output buffers of one seal, each with guard bytes around it.
 struct SealOut {
-  Buffer codes[2], scale[2], dir[2], pool, cnt;
-  size_t codes_bytes[2] = {}, scale_bytes = 0, dir_bytes = 0, pool_bytes = 0;
+  Buffer codes[2], scale[2], dir[2], pool, keys, cnt;
+  size_t codes_bytes[2] = {}, scale_bytes = 0, dir_bytes = 0, pool_bytes = 0, keys_bytes = 0;
+  bool intact() const {
+    bool ok = guards_intact(pool, pool_bytes) && guards_intact(keys, keys_bytes);
+    for (int s = 0; s < 2; ++s)
+      ok = ok && guards_intact(codes[s], codes_bytes[s]) && guards_intact(scale[s], scale_bytes) && guards_intact(dir[s], dir_bytes);
+    return ok;
+  }
 };
 
 SealOut run_seal(Device& dev, Allocator& al, const SealCase& c, const std::vector<uint16_t>& K,
@@ -120,6 +130,8 @@ SealOut run_seal(Device& dev, Allocator& al, const SealCase& c, const std::vecto
   o.dir_bytes = HT / 32 * 8;
   o.pool_bytes = 2 * size_t(std::max(c.slots, 1u)) * (c.pool8 ? 128 + 2 : 256);
   o.pool = guarded(al, o.pool_bytes);
+  o.keys_bytes = 2 * HT * 2;
+  o.keys = guarded(al, o.keys_bytes);
   o.cnt = al.alloc("test", 2 * sizeof(RkvCounters));
   Buffer kb = al.alloc("test", K.size() * 2), vb = al.alloc("test", V.size() * 2);
   Buffer mub = al.alloc("test", size_t(c.H) * 128 * 4), tb = al.alloc("test", sizeof c.tau);
@@ -128,35 +140,34 @@ SealOut run_seal(Device& dev, Allocator& al, const SealCase& c, const std::vecto
   if (!mu.empty()) std::memcpy(mub.data(), mu.data(), mu.size() * 4);
   std::memcpy(tb.data(), c.tau, sizeof c.tau);
 
-  RkvSealArgs a{};
-  a.first = 0;
+  SealCall call;
+  RkvSealArgs& a = call.args;
+  a.n_blocks = static_cast<uint32_t>(c.T / 32);
+  a.n_kv = static_cast<uint32_t>(c.H);
   a.head_stride = static_cast<uint32_t>(c.T);
   a.layer = c.layer;
   a.slots = c.slots;
   a.sinks = c.sinks ? 1u : 0u;
   a.center = c.center ? 1u : 0u;
   a.count = c.count ? 1u : 0u;
-  a.pool = c.pool ? 1u : 0u;
   a.src = {0, 0xFFFFFFFFu, static_cast<uint32_t>(c.T), 0};
+  call.src[0] = {kb.get(), 0};
+  call.src[1] = {vb.get(), 0};
+  for (int s = 0; s < 2; ++s) {
+    call.codes[s] = {o.codes[s].get(), kGuard};
+    call.scale[s] = {o.scale[s].get(), kGuard};
+    call.dir[s] = {o.dir[s].get(), kGuard};
+  }
+  call.pool = {o.pool.get(), kGuard};
+  call.keys = {o.keys.get(), kGuard};
+  call.counters = {o.cnt.get(), 0};
+  call.tau = {tb.get(), 0};
+  call.mean = {mub.get(), 0};
   FnConsts fc;
   fc.u(RKV_FC_KBITS, c.kbits).u(RKV_FC_VBITS, c.vbits).b(RKV_FC_KLLOYD, c.lloyd).b(RKV_FC_VLLOYD, c.lloyd)
-      .b(RKV_FC_STATS, c.stats).u(RKV_FC_TRIGGER, c.trigger).u(RKV_FC_SEAL_SG, c.sg).b(RKV_FC_POOL8, c.pool8);
+      .b(RKV_FC_POOL8, c.pool8).b(RKV_FC_VUNB, c.vunbiased);
   Cmd cmd(dev);
-  cmd.set(dev.pipeline("rkv_seal", fc));
-  cmd.buf(0, kb.get());
-  cmd.buf(1, vb.get());
-  cmd.buf(2, o.codes[0].get(), kGuard);
-  cmd.buf(3, o.codes[1].get(), kGuard);
-  cmd.buf(4, o.scale[0].get(), kGuard);
-  cmd.buf(5, o.scale[1].get(), kGuard);
-  cmd.buf(6, o.dir[0].get(), kGuard);
-  cmd.buf(7, o.dir[1].get(), kGuard);
-  cmd.buf(8, o.pool.get(), kGuard);
-  cmd.buf(9, o.cnt.get());
-  cmd.buf(10, tb.get());
-  cmd.arg(11, a);
-  cmd.buf(12, mub.get());
-  cmd.dispatch(static_cast<uint32_t>(c.T / 32), static_cast<uint32_t>(c.H), 2, 32 * c.sg);
+  encode_seal_passes(dev, cmd, fc, c.trigger, c.stats, call);
   cmd.run();
   if (gpu_ms) *gpu_ms = cmd.gpu_ms();
   al.free(kb);
@@ -173,6 +184,7 @@ void free_out(Allocator& al, SealOut& o) {
     al.free(o.dir[s]);
   }
   al.free(o.pool);
+  al.free(o.keys);
   al.free(o.cnt);
 }
 
@@ -212,17 +224,14 @@ ref::StreamCache cpu_stream(const SealCase& c, int s, const std::vector<uint16_t
   p.stats_only = c.stats;
   p.protect_sinks = c.sinks;
   if (errs) errs->assign(size_t(c.H) * c.T, 0.0f);
-  for (int h = 0; h < c.H; ++h)
-    for (int b = 0; b < c.T / 32; ++b) {
-      const size_t t0 = size_t(h) * c.T + 32 * b;
-      ref::seal_block(sc, static_cast<ref::Stream>(s), h, b, &src[t0 * 128], &knorm[t0], p, errs ? &(*errs)[t0] : nullptr);
-    }
+  ref::seal(sc, 0, c.T / 32, src.data(), knorm.data(), p, errs ? errs->data() : nullptr);
   return sc;
 }
 
 struct Compare {
   long codes = 0, codes_equal = 0;
-  long scales = 0, scales_equal = 0, scale_ulp_max = 0;
+  long scales = 0, scales_equal = 0;
+  long scale_ulp_max = 0;  // where all codes are equal: another code is another scale
   long differ_near = 0, differ_far = 0;  // rescue decisions, near or far from tau
   long rescued = 0, rows_wrong = 0, slot_bad = 0;
   long row8_elems = 0, row8_off1 = 0, row8_off_more = 0, row8_scale_off = 0;  // INT8 rows vs the reference
@@ -244,11 +253,14 @@ Compare compare(const ref::StreamCache& g, const ref::StreamCache& r, const std:
       uint8_t cg[128], cr[128];
       ref::unpack(&g.codes[i * cb], g.fmt.bits, cg);
       ref::unpack(&r.codes[i * cb], r.fmt.bits, cr);
-      for (int e = 0; e < 128; ++e) k.codes_equal += cg[e] == cr[e];
+      long same = 0;
+      for (int e = 0; e < 128; ++e) same += cg[e] == cr[e];
+      k.codes_equal += same;
       k.codes += 128;
       k.scales += 1;
-      k.scales_equal += g.scale[i] == r.scale[i];
-      k.scale_ulp_max = std::max<long>(k.scale_ulp_max, std::labs(long(g.scale[i]) - long(r.scale[i])));
+      const long sg = ref::code_scale(g, h, t), sr = ref::code_scale(r, h, t);
+      k.scales_equal += sg == sr;
+      if (same == 128) k.scale_ulp_max = std::max(k.scale_ulp_max, std::labs(sg - sr));
       const bool rg = ref::is_rescued(g, h, t), rr = ref::is_rescued(r, h, t);
       if (rg != rr) {
         const bool near = !exact_decisions && std::fabs(metric[i] - tau) <= 0.02f * std::fabs(tau);
@@ -275,9 +287,9 @@ Compare compare(const ref::StreamCache& g, const ref::StreamCache& r, const std:
             k.row8_off_more += d > 1;
           }
           k.row8_elems += 128;
-          k.row8_scale_off += g.pool_s[slot] != sc;
+          k.row8_scale_off += g.scale[i] != sc;
           float got[128], want[128];
-          ref::dequantize_row8(gq, g.pool_s[slot], got);
+          ref::dequantize_row8(gq, g.scale[i], got);
           for (int e = 0; e < 128; ++e) want[e] = ref::from_half_bits(src[i * 128 + e]);
           k.row8_err_sum += ref::rel_l2(got, want, 128);
         } else if (std::memcmp(&g.pool[size_t(slot) * 128], &src[i * 128], 256) != 0) {
@@ -327,6 +339,88 @@ Rows make_rows(Rng& rng, int H, int T, bool rotate) {
 
 }  // namespace
 
+// The means that turn with RoPE, and what the blocks get from them.
+TEST(seal, means_that_turn) {
+  Device dev;
+  Allocator al(dev);
+  const ModelDims d{2, 12, 4, 128};
+  const uint32_t n = 1100, blocks = 40, G = d.n_head / d.n_kv;
+  const std::vector<float> freq = rope_frequencies(1e6);
+  Rng rng(52);
+  std::vector<float> q(size_t(n) * d.n_head * 128), k(size_t(n) * d.n_kv * 128);
+  for (float& x : q) x = static_cast<float>(1 + rng.gauss());
+  for (float& x : k) x = static_cast<float>(3 + rng.gauss());
+  k[(size_t(300) * d.n_kv + 1) * 128 + 77] = INFINITY;
+  q[(size_t(500) * d.n_head + 2 * G) * 128] = NAN;
+  RopeMeans whole(al, d, blocks, freq), parts(al, d, blocks, freq);
+  CHECK(whole.epochs() == 5);
+  Buffer qb = al.alloc("test", q.size() * 4), kb = al.alloc("test", k.size() * 4);
+  auto run = [&](const RopeMeans& r, uint32_t pos, uint32_t count) {
+    std::memcpy(qb.data(), &q[size_t(pos) * d.n_head * 128], size_t(count) * d.n_head * 512);
+    std::memcpy(kb.data(), &k[size_t(pos) * d.n_kv * 128], size_t(count) * d.n_kv * 512);
+    Cmd cmd(dev);
+    r.encode_sums(dev, cmd, 1, pos, count, qb.get(), kb.get());
+    cmd.run();
+  };
+  run(whole, 0, n);
+  for (uint32_t pos = 0, step = 1; pos < n; pos += step, step = 1 + step * 13 % 170) run(parts, pos, std::min(step, n - pos));
+  const size_t floats = size_t(d.n_kv) * whole.epochs() * 2 * 128;
+  CHECK(std::memcmp(whole.means(1), parts.means(1), floats * 4) == 0);
+  CHECK(std::count(whole.means(0), whole.means(0) + floats, 0.0f) == long(floats));  // the other layer
+
+  std::vector<float> bal(size_t(d.n_kv) * 128);
+  for (float& x : bal) x = static_cast<float>(std::exp(rng.gauss()));
+  Buffer bb = al.alloc("test", bal.size() * 4);
+  std::memcpy(bb.data(), bal.data(), bal.size() * 4);
+  double means = 0, rows = 0;
+  std::vector<std::vector<float>> want;  // per head
+  for (uint32_t h = 0; h < d.n_kv; ++h) {
+    std::vector<float> hk(size_t(n) * 128), hq(size_t(n) * G * 128);
+    for (uint32_t t = 0; t < n; ++t) {
+      std::copy_n(&k[(size_t(t) * d.n_kv + h) * 128], 128, &hk[size_t(t) * 128]);
+      std::copy_n(&q[(size_t(t) * d.n_head + h * G) * 128], G * 128, &hq[size_t(t) * G * 128]);
+    }
+    RkvRunning r{};
+    want.emplace_back(size_t(whole.epochs()) * 2 * 128);
+    ref::key_means(hk.data(), hq.data(), G, 0, n, whole.turns(), whole.epochs(), r, want.back().data());
+    CHECK(r.n[0] == n - 1 - (h == 1) && r.n[1] == n - 1 - (h == 2));
+    for (size_t i = 0; i < want.back().size(); i += 128)
+      means = std::max(means, ref::rel_l2(whole.means(1) + size_t(h) * want.back().size() + i, &want.back()[i], 128));
+  }
+  const uint32_t first = 7, count = 20, stride = 25;
+  Buffer key = al.alloc("test", size_t(d.n_kv) * stride * 512), query = al.alloc("test", size_t(d.n_kv) * stride * 512);
+  for (const bool rotate : {false, true})
+    for (const bool balanced : {false, true})
+      for (const bool both : {false, true}) {
+        std::memset(key.data(), 0, key.size());
+        std::memset(query.data(), 0, query.size());
+        {
+          Cmd cmd(dev);
+          whole.encode_rows(dev, cmd, 1, first, count, {key.get(), 0, both ? query.get() : nullptr, 0, stride}, rotate,
+                            balanced ? bb.get() : nullptr, 0);
+          cmd.run();
+        }
+        for (uint32_t h = 0; h < d.n_kv; ++h)
+          for (uint32_t b = 0; b < stride; ++b)
+            for (int kind = 0; kind < 2; ++kind) {
+              const float* got = (kind == 0 ? key : query).as<float>() + (size_t(h) * stride + b) * 128;
+              float ref_row[128];
+              if (b >= count || (kind == 1 && !both)) {
+                CHECK(std::count(got, got + 128, 0.0f) == 128);
+                continue;
+              }
+              ref::block_row(want[h].data(), whole.turns(), first + b, kind, 1.0f / std::sqrt(128.0f), balanced ? &bal[size_t(h) * 128] : nullptr,
+                             rotate, ref_row);
+              rows = std::max(rows, ref::rel_l2(got, ref_row, 128));
+            }
+      }
+  ctx.metric("means, rel L2 to the reference", means);
+  ctx.metric("rows of the blocks, rel L2 to the reference", rows);
+  CHECK(means < 1e-4 && rows < 1e-4);
+  whole.reset();
+  CHECK(std::count(whole.means(1), whole.means(1) + floats, 0.0f) == long(floats));
+}
+
 TEST(seal, append_rotates) {
   Device dev;
   Allocator al(dev);
@@ -343,13 +437,20 @@ TEST(seal, append_rotates) {
   std::memcpy(qb.data(), q.data(), q.size() * 4);
   std::memcpy(kb.data(), k.data(), k.size() * 4);
   std::memcpy(vb.data(), v.data(), v.size() * 4);
+  std::vector<float> bal(size_t(nkv) * 128);  // factors of balanced Keys
+  for (float& x : bal) x = static_cast<float>(std::exp(rng.gauss()));
+  Buffer bb = al.alloc("test", bal.size() * 4);
+  std::memcpy(bb.data(), bal.data(), bal.size() * 4);
   struct Dst {
     RkvRows rows;
     const char* name;
   };
   // The hot ring (positions 50..89 wrap at 64) and a scratch starting at 30.
   const Dst dsts[] = {{{0, 63, 64, 0}, "ring"}, {{30, 0xFFFFFFFFu, 100, 0}, "scratch"}};
-  for (bool rotate : {true, false})
+  struct Form {
+    bool rotate, balanced;
+  };
+  for (const auto& [rotate, balanced] : {Form{true, false}, Form{false, false}, Form{true, true}})
     for (const Dst& dst : dsts) {
       const size_t rows_bytes = size_t(nkv) * dst.rows.stride * 256;
       Buffer Kd = guarded(al, rows_bytes), Vd = guarded(al, rows_bytes);
@@ -362,7 +463,7 @@ TEST(seal, append_rotates) {
       a.dst = dst.rows;
       {
         Cmd cmd(dev);
-        cmd.set(dev.pipeline("rkv_append", FnConsts().b(RKV_FC_ROTATE, rotate)));
+        cmd.set(dev.pipeline("rkv_append", FnConsts().b(RKV_FC_ROTATE, rotate).b(RKV_FC_BAL, balanced)));
         cmd.buf(0, qb.get());
         cmd.buf(1, kb.get());
         cmd.buf(2, vb.get());
@@ -370,6 +471,7 @@ TEST(seal, append_rotates) {
         cmd.buf(4, Kd.get(), kGuard);
         cmd.buf(5, Vd.get(), kGuard);
         cmd.arg(6, a);
+        if (balanced) cmd.buf(10, bb.get());
         cmd.dispatch(nq + nkv, n, 1, 32);
         cmd.run();
       }
@@ -381,7 +483,10 @@ TEST(seal, append_rotates) {
           written[size_t(h) * dst.rows.stride + row] = 1;
           uint16_t want[128];
           for (int s = 0; s < 2; ++s) {
-            stored_vector(&(s == 0 ? k : v)[(size_t(t) * nkv + h) * 128], rotate, want);
+            float x[128];
+            std::memcpy(x, &(s == 0 ? k : v)[(size_t(t) * nkv + h) * 128], sizeof x);
+            for (int e = 0; e < 128 && s == 0 && balanced; ++e) x[e] *= bal[h * 128 + e];
+            stored_vector(x, rotate, want);
             const uint16_t* got = (s == 0 ? Kd : Vd).as<uint16_t>() + kGuard / 2 + (size_t(h) * dst.rows.stride + row) * 128;
             wrong += std::memcmp(got, want, 256) != 0;
           }
@@ -394,13 +499,15 @@ TEST(seal, append_rotates) {
           }
       double q_err = 0;
       for (size_t i = 0; i < size_t(n) * nq; ++i) {
-        float y[128];
-        if (rotate) ref::rotate(&q[i * 128], y);
-        else std::memcpy(y, &q[i * 128], sizeof y);
+        float x[128], y[128];
+        std::memcpy(x, &q[i * 128], sizeof x);
+        for (int e = 0; e < 128 && balanced; ++e) x[e] /= bal[i % nq / (nq / nkv) * 128 + size_t(e)];
+        if (rotate) ref::rotate(x, y);
+        else std::memcpy(y, x, sizeof y);
         for (float& e : y) e *= a.q_scale;
         q_err = std::max(q_err, ref::rel_l2(qa.as<float>() + i * 128, y, 128));
       }
-      const std::string tag = std::string(rotate ? "rotated" : "plain") + ", " + dst.name + ": ";
+      const std::string tag = std::string(balanced ? "balanced and " : "") + (rotate ? "rotated" : "plain") + ", " + dst.name + ": ";
       ctx.metric(tag + "K/V rows not bit-equal to the CPU", static_cast<double>(wrong));
       ctx.metric(tag + "max rel L2 of the query vs CPU", q_err);
       CHECK(wrong == 0);
@@ -422,22 +529,23 @@ TEST(seal, matches_reference) {
   struct Cfg {
     int kbits, vbits;
     bool lloyd, center;
-    uint32_t trigger, sg;
+    uint32_t trigger;
     const char* name;
-    bool pool8 = false;
+    bool pool8 = false, vunbiased = false;
   };
   const Cfg cfgs[] = {
-      {3, 3, false, true, RKV_TRIG_L2, 8, "K3/V3 ctrK l2 (chosen)"},
-      {3, 3, false, true, RKV_TRIG_L2, 32, "K3/V3 ctrK l2, 32x1"},
-      {3, 3, false, false, RKV_TRIG_L2, 8, "K3/V3 l2"},
-      {3, 3, true, true, RKV_TRIG_L2, 8, "K3/V3 Lloyd-Max ctrK l2"},
-      {4, 3, false, true, RKV_TRIG_L2, 8, "K4/V3 ctrK l2"},
-      {8, 3, false, false, RKV_TRIG_L2, 8, "K8/V3 l2"},
-      {3, 3, false, true, RKV_TRIG_NORM, 8, "K3/V3 ctrK small-norm"},
-      {3, 3, false, true, RKV_TRIG_RAND, 8, "K3/V3 ctrK random"},
-      {3, 3, false, true, RKV_TRIG_NONE, 8, "K3/V3 ctrK no rescue"},
-      {3, 3, false, true, RKV_TRIG_L2, 8, "K3/V3 ctrK l2 INT8 pool", true},
-      {3, 3, false, true, RKV_TRIG_L2, 32, "K3/V3 ctrK l2 INT8 pool, 32x1", true},
+      {3, 3, false, true, RKV_TRIG_L2, "K3/V3 ctrK l2"},
+      {3, 3, false, false, RKV_TRIG_L2, "K3/V3 l2"},
+      {3, 3, true, true, RKV_TRIG_L2, "K3/V3 Lloyd-Max ctrK l2"},
+      {4, 3, false, true, RKV_TRIG_L2, "K4/V3 ctrK l2"},
+      {8, 3, false, false, RKV_TRIG_L2, "K8/V3 l2"},
+      {2, 2, false, true, RKV_TRIG_L2, "K2/V2 ctrK l2"},
+      {4, 2, true, true, RKV_TRIG_L2, "K4/V2 Lloyd-Max ctrK l2"},
+      {3, 3, false, true, RKV_TRIG_NORM, "K3/V3 ctrK small-norm"},
+      {3, 3, false, true, RKV_TRIG_RAND, "K3/V3 ctrK random"},
+      {3, 3, false, true, RKV_TRIG_NONE, "K3/V3 ctrK no rescue"},
+      {3, 3, false, true, RKV_TRIG_L2, "K3/V3 ctrK l2 INT8 pool", true},
+      {4, 2, false, true, RKV_TRIG_L2, "K4/V2 ctrK l2 INT8 pool, unbiased Values", true, true},
   };
   Rng rng(52);
   long codes_all = 0, codes_equal_all = 0;
@@ -448,10 +556,10 @@ TEST(seal, matches_reference) {
     c.lloyd = cf.lloyd;
     c.center = cf.center;
     c.trigger = cf.trigger;
-    c.sg = cf.sg;
     c.pool8 = cf.pool8;
-    c.pool = c.sinks = cf.trigger != RKV_TRIG_NONE;
-    c.slots = c.pool ? static_cast<uint32_t>(c.H * c.T) : 0;
+    c.vunbiased = cf.vunbiased;
+    c.sinks = cf.trigger != RKV_TRIG_NONE;
+    c.slots = c.sinks ? static_cast<uint32_t>(c.H * c.T) : 0;
     const Rows rows = make_rows(rng, c.H, c.T, true);
     const std::vector<float> mu = c.center ? head_means(rows.K, c.H, c.T) : std::vector<float>();
     // Thresholds that rescue about 3% of the non-sink tokens of each stream.
@@ -479,6 +587,7 @@ TEST(seal, matches_reference) {
       const std::string tag = std::string(cf.name) + (s == 0 ? " K: " : " V: ");
       const double share = double(k.codes_equal) / double(k.codes);
       ctx.metric(tag + "codes equal to the CPU (share)", share);
+      ctx.metric(tag + "scales off the CPU", double(k.scales - k.scales_equal));
       if (s == 0 || cf.trigger == RKV_TRIG_L2) {
         ctx.metric(tag + "rescued tokens", static_cast<double>(k.rescued));
         ctx.metric(tag + "decisions differing within 2% of tau", static_cast<double>(k.differ_near));
@@ -505,18 +614,18 @@ TEST(seal, matches_reference) {
       CHECK(g.counters.overflow == 0);
       CHECK(g.counters.sealed == static_cast<uint32_t>(n_tok));
       CHECK(k.hist_total == (c.sinks ? n_tok - c.H * RKV_SINKS : n_tok));
-      CHECK(k.hist_l1 <= std::max<long>(2, k.hist_total / 1000));
+      // An 8-bit error is a small difference of large sums, so it moves
+      // across a bin edge more often.
+      CHECK(k.hist_l1 <= std::max<long>(2, k.hist_total / ((s == 0 ? cf.kbits : cf.vbits) == 8 ? 100 : 1000)));
       if (c.sinks)
         for (int h = 0; h < c.H; ++h)
           for (int t = 0; t < RKV_SINKS; ++t) CHECK(ref::is_rescued(g, h, t));
-      if (!c.pool) CHECK(k.rescued == 0);
+      if (c.slots == 0) CHECK(k.rescued == 0);
+      // The same vectors in the same rows, so the used part of the pool is equal too.
+      if (k.differ_near == 0)
+        CHECK(g.dir == r.dir && (c.pool8 || std::equal(r.pool.begin(), r.pool.begin() + long(r.counters.next) * 128, g.pool.begin())));
     }
-    for (int s = 0; s < 2; ++s) {
-      CHECK(guards_intact(o.codes[s], o.codes_bytes[s]));
-      CHECK(guards_intact(o.scale[s], o.scale_bytes));
-      CHECK(guards_intact(o.dir[s], o.dir_bytes));
-    }
-    CHECK(guards_intact(o.pool, o.pool_bytes));
+    CHECK(o.intact());
     free_out(al, o);
   }
   ctx.metric("all configurations: share of codes equal to the CPU", double(codes_equal_all) / double(codes_all));
@@ -535,13 +644,9 @@ TEST(seal, overflow_stays_in_bounds) {
   const Rows rows = make_rows(rng, c.H, c.T, true);
   const std::vector<float> mu(size_t(c.H) * 128, 0.5f);
   const long n_tok = long(c.H) * c.T;
-  for (uint32_t sg : {8u, 32u}) {
-    c.sg = sg;
+  {
     SealOut o = run_seal(dev, al, c, rows.K, rows.V, mu);
-    bool guards = guards_intact(o.pool, o.pool_bytes);
-    for (int s = 0; s < 2; ++s)
-      guards = guards && guards_intact(o.codes[s], o.codes_bytes[s]) && guards_intact(o.scale[s], o.scale_bytes) &&
-               guards_intact(o.dir[s], o.dir_bytes);
+    const bool guards = o.intact();
     for (int s = 0; s < 2; ++s) {
       const std::vector<uint16_t>& src = s == 0 ? rows.K : rows.V;
       const ref::StreamCache g = gpu_stream(o, c, s, mu);
@@ -568,10 +673,10 @@ TEST(seal, overflow_stays_in_bounds) {
       for (size_t i = 0; i < g.codes.size(); ++i) codes_equal += g.codes[i] == r.codes[i];
       long slots_once = 0;
       for (int u : used) slots_once += u == 1;
-      const std::string tag = std::string(sg == 8 ? "8x4" : "32x1") + (s == 0 ? " K: " : " V: ");
+      const std::string tag = s == 0 ? "K: " : "V: ";
       ctx.metric(tag + "overflow counter", g.counters.overflow);
       ctx.metric(tag + "mask bits set", static_cast<double>(bits));
-      CHECK(g.counters.next == static_cast<uint32_t>(n_tok));
+      CHECK(g.counters.next == c.slots);
       CHECK(g.counters.overflow == static_cast<uint32_t>(n_tok) - c.slots);
       CHECK(g.counters.rescued == c.slots);
       CHECK(g.counters.sealed == static_cast<uint32_t>(n_tok));
@@ -580,10 +685,224 @@ TEST(seal, overflow_stays_in_bounds) {
       CHECK(slot_bad == 0 && rows_wrong == 0);
       CHECK(codes_equal >= static_cast<long>(0.999 * double(g.codes.size())));  // the 3-bit versions stay
     }
-    ctx.metric(std::string(sg == 8 ? "8x4" : "32x1") + ": guard bytes intact (1 = yes)", guards ? 1 : 0);
+    ctx.metric("guard bytes intact (1 = yes)", guards ? 1 : 0);
     CHECK(guards);
     free_out(al, o);
   }
+}
+
+TEST(seal, overflow_keeps_the_largest_errors) {
+  // More tokens want a row than the pool has. The rows must go to the largest
+  // errors, and every run must give the same bytes: blocks are sealed in
+  // parallel, so a pool that serves whoever comes first depends on timing.
+  Device dev;
+  Allocator al(dev);
+  Rng rng(57);
+  for (uint32_t trigger : {RKV_TRIG_L2, RKV_TRIG_NORM, RKV_TRIG_RAND}) {
+    SealCase c;
+    c.center = true;
+    c.trigger = trigger;
+    c.slots = 1200;
+    const Rows rows = make_rows(rng, c.H, c.T, true);
+    const std::vector<float> mu = head_means(rows.K, c.H, c.T);
+    const size_t n_tok = size_t(c.H) * c.T;
+    std::vector<float> errs[2];
+    for (int s = 0; s < 2; ++s) {
+      cpu_stream(c, s, s == 0 ? rows.K : rows.V, rows.knorm, mu, &errs[s]);
+      c.tau[s] = RkvTau{0, -8.0f, 4.0f, 0x66666666u};  // the random trigger: 40% of the tokens
+      if (trigger == RKV_TRIG_L2) c.tau[s].tau = quantile(errs[s], 0.6);
+      if (trigger == RKV_TRIG_NORM) c.tau[s].tau = quantile(rows.knorm, 0.4);
+    }
+    const char* name = trigger_name(trigger);
+    std::vector<uint8_t> first;
+    int same = 0;
+    constexpr int kRuns = 12;
+    for (int run = 0; run < kRuns; ++run) {
+      SealOut o = run_seal(dev, al, c, rows.K, rows.V, mu);
+      std::vector<uint8_t> bytes;
+      for (const Buffer* b : {&o.dir[0], &o.dir[1], &o.pool, &o.cnt}) bytes.insert(bytes.end(), b->as<uint8_t>(), b->as<uint8_t>() + b->size());
+      if (run == 0) {
+        first = bytes;
+        for (int s = 0; s < 2; ++s) {
+          const std::vector<uint16_t>& src = s == 0 ? rows.K : rows.V;
+          const ref::StreamCache g = gpu_stream(o, c, s, mu), r = cpu_stream(c, s, src, rows.knorm, mu, nullptr);
+          // Urgency of every token: larger is more urgent.
+          auto urgency = [&](size_t i) {
+            if (trigger == RKV_TRIG_L2) return double(errs[s][i]);
+            if (trigger == RKV_TRIG_NORM) return -double(rows.knorm[i]);
+            return -double(rkv_hash(c.layer, uint32_t(i / c.T), uint32_t(i % c.T)));
+          };
+          double lowest_kept = INFINITY, highest_dropped = -INFINITY;
+          long kept = 0, wanted = 0, sinks = 0, differ = 0;
+          for (size_t i = 0; i < n_tok; ++i) {
+            const int h = int(i / c.T), t = int(i % c.T);
+            const bool sink = t < RKV_SINKS;
+            const bool want = sink || (trigger == RKV_TRIG_L2     ? errs[s][i] > c.tau[s].tau
+                                       : trigger == RKV_TRIG_NORM ? rows.knorm[i] < c.tau[0].tau
+                                                                  : rkv_hash(c.layer, uint32_t(h), uint32_t(t)) < c.tau[0].rnd_thr);
+            const bool got = ref::is_rescued(g, h, t);
+            differ += got != ref::is_rescued(r, h, t);
+            wanted += want;
+            kept += got;
+            sinks += got && sink;
+            if (sink || !want) continue;
+            if (got) lowest_kept = std::min(lowest_kept, urgency(i));
+            else highest_dropped = std::max(highest_dropped, urgency(i));
+          }
+          const std::string tag = std::string(name) + (s == 0 ? " K: " : " V: ");
+          ctx.metric(tag + "rows wanted (the pool has 1200)", double(wanted));
+          ctx.metric(tag + "lowest urgency kept", lowest_kept);
+          ctx.metric(tag + "highest urgency dropped", highest_dropped);
+          ctx.metric(tag + "decisions that differ from the CPU", double(differ));
+          CHECK(kept == long(c.slots));
+          CHECK(sinks == long(c.H) * RKV_SINKS);
+          // One FP16 step of slack: that is the precision of the order.
+          CHECK(highest_dropped <= lowest_kept + 2e-3 * std::fabs(lowest_kept));
+          CHECK(g.counters.overflow > 0 && std::labs(long(g.counters.overflow) - (wanted - long(c.slots))) <= 4);
+          CHECK(differ <= 4);
+        }
+      }
+      same += bytes == first;
+      free_out(al, o);
+    }
+    ctx.metric(std::string(name) + ": runs with identical bytes (of 12)", same);
+    CHECK(same == kRuns);
+  }
+}
+
+TEST(seal, assign_matches_reference) {
+  // rkv_assign alone, on random keys: few and many ties, any number of free
+  // rows, blocks that start inside the cache, and a pool already in use.
+  Device dev;
+  Allocator al(dev);
+  Rng rng(58);
+  const uint32_t T = 4096;
+  long cases = 0, wrong = 0, over = 0;
+  Buffer keys = al.alloc("test", 2 * 8 * size_t(T) * 2), cnt = al.alloc("test", 2 * sizeof(RkvCounters));
+  for (int i = 0; i < 300; ++i) {
+    const uint32_t H = 1 + rng.u32() % 8, nb = 1 + rng.u32() % (i % 10 == 0 ? 128 : 20);
+    const uint32_t first = 32 * (rng.u32() % (T / 32 - nb + 1)), next = rng.u32() % 50;
+    const size_t n = size_t(H) * nb * 32, dir_bytes = size_t(H) * (T / 32) * 8;
+    const uint32_t distinct = i % 3 == 0 ? 3 : i % 3 == 1 ? 700 : 65535;
+    std::vector<uint16_t> k[2];
+    size_t want[2] = {0, 0};
+    for (int s = 0; s < 2; ++s)
+      for (size_t j = 0; j < n; ++j) {
+        const uint32_t r = rng.u32();
+        k[s].push_back(r % 3 == 0 ? 0 : r % 97 == 1 ? 0xFFFF : uint16_t(1 + (r >> 8) % distinct * (65534 / distinct)));
+        want[s] += k[s].back() != 0;
+      }
+    // Around the number of keys of the first stream, and at the extremes.
+    const uint32_t room = i % 7 == 0 ? 0 : i % 7 == 1 ? 1 : i % 7 == 2 ? uint32_t(want[0]) : rng.u32() % uint32_t(want[0] + 20);
+    for (int s = 0; s < 2; ++s) std::memcpy(keys.as<uint16_t>() + s * n, k[s].data(), n * 2);
+    std::memset(cnt.data(), 0, cnt.size());
+    Buffer dir[2] = {guarded(al, dir_bytes), guarded(al, dir_bytes)};
+    SealCall c;
+    c.args.first = first;
+    c.args.n_blocks = nb;
+    c.args.n_kv = H;
+    c.args.head_stride = T;
+    c.args.slots = next + room;
+    c.keys = {keys.get(), 0};
+    c.counters = {cnt.get(), 0};
+    for (int s = 0; s < 2; ++s) {
+      c.dir[s] = {dir[s].get(), kGuard};
+      cnt.as<RkvCounters>()[s].next = next;
+    }
+    {
+      Cmd cmd(dev);
+      encode_assign(dev, cmd, c);
+      cmd.run();
+    }
+    for (int s = 0; s < 2; ++s) {
+      const std::vector<uint8_t> kept = ref::assign_rows(k[s], room);
+      const RkvCounters& g = cnt.as<RkvCounters>()[s];
+      std::vector<uint32_t> expect(dir_bytes / 4, 0xA5A5A5A5u);  // other blocks stay as they were
+      uint32_t row = next;
+      for (size_t j = 0; j < n; ++j) {
+        uint32_t* d = &expect[(j / (nb * 32) * (T / 32) + first / 32 + j % (nb * 32) / 32) * 2];
+        if (j % 32 == 0) {
+          d[0] = 0;
+          d[1] = row;
+        }
+        d[0] |= uint32_t(kept[j]) << (j % 32);
+        row += kept[j];
+      }
+      const uint32_t used = row - next;
+      wrong += std::memcmp(dir[s].as<uint8_t>() + kGuard, expect.data(), dir_bytes) != 0 || g.next != row || g.rescued != used ||
+               g.overflow != want[s] - used || g.sealed != n;
+      over += want[s] > room;
+      CHECK(guards_intact(dir[s], dir_bytes));
+      al.free(dir[s]);
+      ++cases;
+    }
+  }
+  ctx.metric("streams assigned", double(cases));
+  ctx.metric("of them with more keys than rows", double(over));
+  ctx.metric("directories or counters that differ from the CPU", double(wrong));
+  CHECK(wrong == 0 && over > cases / 3);
+}
+
+TEST(seal, nonfinite_vectors_are_rescued_and_counted) {
+  // The review's finding 9 on the GPU: a vector with a NaN or an infinity must
+  // take a row whatever the trigger, stay out of the histogram, and read back
+  // as not finite, with and without a pool.
+  Device dev;
+  Allocator al(dev);
+  Rng rng(59);
+  const uint16_t bads[] = {0x7E00, 0x7C00, 0xFC00, 0xFE01};
+  for (uint32_t trigger : {RKV_TRIG_NONE, RKV_TRIG_L2, RKV_TRIG_NORM, RKV_TRIG_RAND})
+    for (int bits : {2, 3, 8})
+      for (bool pool8 : {false, true})
+        for (uint32_t slots : {400u, 0u}) {
+          SealCase c;
+          c.H = 2;
+          c.T = 128;
+          c.kbits = c.vbits = bits;
+          c.trigger = trigger;
+          c.pool8 = pool8;
+          c.slots = slots;
+          c.center = true;
+          for (int s = 0; s < 2; ++s) c.tau[s] = RkvTau{trigger == RKV_TRIG_NORM ? 0.0f : INFINITY, -8.0f, 4.0f, 0};
+          Rows rows = make_rows(rng, c.H, c.T, true);
+          const std::vector<float> mu(size_t(c.H) * 128, 0.5f);
+          std::vector<uint8_t> bad[2];
+          for (int s = 0; s < 2; ++s) {
+            bad[s].assign(size_t(c.H) * c.T, 0);
+            for (uint16_t b : bads) {
+              const size_t i = rng.u32() % bad[s].size();
+              bad[s][i] = 1;
+              (s == 0 ? rows.K : rows.V)[i * 128 + rng.u32() % 128] = b;
+            }
+          }
+          for (size_t i = 0; i < rows.knorm.size(); ++i) rows.knorm[i] = norm_of(&rows.K[i * 128]);
+          SealOut o = run_seal(dev, al, c, rows.K, rows.V, mu);
+          for (int s = 0; s < 2; ++s) {
+            const ref::StreamCache g = gpu_stream(o, c, s, mu);
+            const ref::StreamCache r = cpu_stream(c, s, s == 0 ? rows.K : rows.V, rows.knorm, mu, nullptr);
+            long wrong = 0, n_bad = 0;
+            for (size_t i = 0; i < bad[s].size(); ++i) {
+              const int h = int(i / c.T), t = int(i % c.T);
+              n_bad += bad[s][i];
+              wrong += ref::is_rescued(g, h, t) != (slots > 0 && (bad[s][i] || t < RKV_SINKS));
+              float v[128];
+              ref::lookup(g, h, t, v);
+              const bool finite = std::all_of(v, v + 128, [](float x) { return std::isfinite(x); });
+              wrong += finite == (bad[s][i] != 0);
+            }
+            long hist = 0, hist_ref = 0;
+            for (int b = 0; b < RKV_HBINS; ++b) {
+              hist += g.counters.hist[b];
+              hist_ref += r.counters.hist[b];
+            }
+            CHECK(wrong == 0);
+            CHECK(g.counters.nonfinite == uint32_t(n_bad) && r.counters.nonfinite == uint32_t(n_bad));
+            CHECK(hist == hist_ref);
+            CHECK(g.counters.rescued == r.counters.rescued && g.counters.overflow == 0);
+          }
+          CHECK(o.intact());
+          free_out(al, o);
+        }
 }
 
 TEST(seal, stats_only_writes_nothing_else) {
@@ -614,6 +933,9 @@ TEST(seal, stats_only_writes_nothing_else) {
       total += g.hist[b];
       l1 += std::labs(long(g.hist[b]) - long(r.counters.hist[b]));
     }
+    const std::string tag = s == 0 ? "K: " : "V: ";
+    ctx.metric(tag + "vectors in the histogram", double(total));
+    ctx.metric(tag + "histogram counts that differ from the CPU", double(l1));
     CHECK(g.next == 0 && g.overflow == 0 && g.rescued == 0 && g.sealed == 0);
     CHECK(total == long(c.H) * (c.T - RKV_SINKS));
     CHECK(l1 <= 2);
@@ -792,7 +1114,7 @@ TEST(seal, cache_flow_is_deterministic) {
           const float* mu = cache->key_mean(l) + size_t(hd) * 128;
           for (int d = 0; d < 128; ++d) x[d] = ref::from_half_bits(st[d]) - (s == 0 ? mu[d] : 0.0f);
           ref::Quantized qz;
-          ref::quantize(x, 3, ref::Levels::Uniform, static_cast<ref::Stream>(s), qz);
+          ref::quantize(x, 3, ref::Levels::Uniform, prof.scale(uint32_t(s)), qz);
           const Flow::Record* r = nullptr;
           for (const auto& e : rec)
             if (p >= e.first && p < e.to) r = &e;
@@ -860,17 +1182,13 @@ TEST(seal, seal_time) {
   const Rows rows = make_rows(rng, c.H, c.T, true);
   const std::vector<float> mu = head_means(rows.K, c.H, c.T);
   for (int s = 0; s < 2; ++s) c.tau[s] = RkvTau{8.0f, -8.0f, 4.0f, 0};
-  for (uint32_t sg : {8u, 32u}) {
-    c.sg = sg;
-    std::vector<double> ms;
-    for (int i = 0; i < 25; ++i) {
-      double t = 0;
-      SealOut o = run_seal(dev, al, c, rows.K, rows.V, mu, &t);
-      if (i >= 5) ms.push_back(t);
-      free_out(al, o);
-    }
-    std::nth_element(ms.begin(), ms.begin() + ms.size() / 2, ms.end());
-    ctx.metric(std::string("seal of 512 tokens x 8 heads x K+V, ") + (sg == 8 ? "8x4" : "32x1") + ", median GPU ms",
-               ms[ms.size() / 2]);
+  std::vector<double> ms;
+  for (int i = 0; i < 25; ++i) {
+    double t = 0;
+    SealOut o = run_seal(dev, al, c, rows.K, rows.V, mu, &t);
+    if (i >= 5) ms.push_back(t);
+    free_out(al, o);
   }
+  std::nth_element(ms.begin(), ms.begin() + ms.size() / 2, ms.end());
+  ctx.metric("seal of 512 tokens x 8 heads x K+V, median GPU ms", ms[ms.size() / 2]);
 }

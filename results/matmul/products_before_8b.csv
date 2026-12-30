@@ -1,0 +1,27 @@
+# rescuekv_kernels gemm, 2026-12-29T22:37:12
+# device Apple M5, engine bb8dec849972cc5b
+# model Qwen3 8B: sha256-a3de86cd1c132c822487ededd47a324c50491393e6565cd14bafa40d0b8e686f, 5225374496 bytes, sha256 a3de86cd1c132c822487ededd47a324c50491393e6565cd14bafa40d0b8e686f
+# conditions at start: power AC Power, low power mode off, thermal state nominal, idle sleep blocked and display kept on
+# GPU ms of one product Y = X W^T for the matrices of layer 0; 8 products per command buffer, median of 60 runs
+matrix,type,n_in,n_out,tokens,median_ms,tflops
+attn_q,Q4_K,4096,4096,512,3.18943,5.387
+attn_k,Q4_K,4096,1024,512,0.91991,4.669
+attn_v,F16,4096,1024,512,0.84964,5.055
+attn_output,Q4_K,4096,4096,512,3.20065,5.368
+ffn_gate,Q4_K,4096,12288,512,9.60169,5.368
+ffn_up,Q4_K,4096,12288,512,9.63813,5.347
+ffn_down,Q6_K,12288,4096,512,11.09572,4.645
+attn_q,Q4_K,4096,4096,128,0.87647,4.900
+attn_k,Q4_K,4096,1024,128,0.21831,4.918
+attn_v,F16,4096,1024,128,0.22870,4.695
+attn_output,Q4_K,4096,4096,128,0.87208,4.925
+ffn_gate,Q4_K,4096,12288,128,2.30929,5.580
+ffn_up,Q4_K,4096,12288,128,2.31820,5.558
+ffn_down,Q6_K,12288,4096,128,3.00043,4.294
+attn_q,Q4_K,4096,4096,32,0.27567,3.895
+attn_k,Q4_K,4096,1024,32,0.12839,2.091
+attn_v,F16,4096,1024,32,0.13367,2.008
+attn_output,Q4_K,4096,4096,32,0.27019,3.974
+ffn_gate,Q4_K,4096,12288,32,0.74714,4.311
+ffn_up,Q4_K,4096,12288,32,0.74722,4.311
+ffn_down,Q6_K,12288,4096,32,1.18883,2.710

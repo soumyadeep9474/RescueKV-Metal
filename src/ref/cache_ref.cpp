@@ -29,69 +29,84 @@ int hist_bin(float metric, const RkvTau& tau) {
   return static_cast<int>(std::clamp(b, 0.0f, static_cast<float>(kHistBins - 1)));
 }
 
-bool decide_rescue(Trigger trig, float metric, const RkvTau& tau, uint32_t layer, uint32_t head, uint32_t token) {
+uint16_t rescue_key(Trigger trig, float metric, const RkvTau& tau, uint32_t layer, uint32_t head, uint32_t token) {
   switch (trig) {
-    case Trigger::None: return false;
-    case Trigger::L2: return metric > tau.tau;
-    case Trigger::SmallNorm: return layer >= 2 && metric < tau.tau;
-    case Trigger::Random: return rkv_hash(layer, head, token) < tau.rnd_thr;
+    case Trigger::None: return 0;
+    case Trigger::L2: return metric > tau.tau ? std::max<uint16_t>(to_half_bits(metric), 1) : 0;
+    case Trigger::SmallNorm: return layer >= 2 && metric < tau.tau ? static_cast<uint16_t>(0x7C01 - to_half_bits(metric)) : 0;
+    case Trigger::Random: {
+      const uint32_t hash = rkv_hash(layer, head, token);
+      return hash < tau.rnd_thr ? static_cast<uint16_t>(1 + (~hash >> 17)) : 0;
+    }
   }
-  return false;
+  return 0;
 }
 
-void seal_block(StreamCache& c, Stream s, int h, int b, const uint16_t* src, const float* knorm,
-                const SealParams& p, float* errs) {
-  const int cb = c.cb();
-  uint32_t mask = 0;
-  for (int t = 0; t < kBlock; ++t) {
-    const uint32_t i = static_cast<uint32_t>(kBlock * b + t);
+std::vector<uint8_t> assign_rows(const std::vector<uint16_t>& keys, size_t room) {
+  std::vector<size_t> want;
+  for (size_t i = 0; i < keys.size(); ++i)
+    if (keys[i] != 0) want.push_back(i);
+  std::stable_sort(want.begin(), want.end(), [&](size_t a, size_t b) { return keys[a] > keys[b]; });
+  if (want.size() > room) want.resize(room);
+  std::vector<uint8_t> kept(keys.size(), 0);
+  for (size_t i : want) kept[i] = 1;
+  return kept;
+}
+
+void seal(StreamCache& c, int b0, int n, const uint16_t* src, const float* knorm, const SealParams& p, float* errs) {
+  const size_t tokens = static_cast<size_t>(n) * kBlock, first = static_cast<size_t>(b0) * kBlock;
+  std::vector<uint16_t> keys(c.H * tokens, 0);
+  for (size_t i = 0; i < keys.size(); ++i) {
+    const size_t h = i / tokens, t = first + i % tokens;
     float x[kD];
-    for (int e = 0; e < kD; ++e) x[e] = from_half_bits(src[t * kD + e]);
+    for (int e = 0; e < kD; ++e) x[e] = from_half_bits(src[i * kD + e]);
     if (!c.mu.empty())
-      for (int e = 0; e < kD; ++e) x[e] -= c.mu[static_cast<size_t>(h) * kD + e];
+      for (int e = 0; e < kD; ++e) x[e] -= c.mu[h * kD + e];
     Quantized q;
-    quantize(x, c.fmt.bits, c.fmt.levels, s, q);
-    if (errs) errs[t] = q.err;
-    const float metric = (p.trigger == Trigger::SmallNorm) ? knorm[t] : q.err;
-    const bool sink = p.protect_sinks && i < static_cast<uint32_t>(kSinks);
-    if (!sink) c.counters.hist[hist_bin(metric, p.tau)] += 1;
+    quantize(x, c.fmt.bits, c.fmt.levels, c.fmt.scale, q);
+    if (errs) errs[i] = q.err;
+    const float metric = (p.trigger == Trigger::SmallNorm) ? knorm[i] : q.err;
+    const bool sink = p.protect_sinks && t < static_cast<size_t>(kSinks);
+    const bool bad = std::isinf(q.err);  // the vector holds a NaN or an infinity
+    if (!sink && std::isfinite(metric)) c.counters.hist[hist_bin(metric, p.tau)] += 1;
     if (p.stats_only) continue;
-    const size_t at = static_cast<size_t>(h) * c.T + i;
-    pack(q.codes, c.fmt.bits, &c.codes[at * cb]);
+    c.counters.nonfinite += bad;
+    const size_t at = h * c.T + t;
+    pack(q.codes, c.fmt.bits, &c.codes[at * c.cb()]);
     c.scale[at] = q.scale_bits;
-    if (sink || decide_rescue(p.trigger, metric, p.tau, p.layer, static_cast<uint32_t>(h), i)) mask |= 1u << t;
+    if (c.slots == 0) continue;
+    keys[i] = sink || bad ? RKV_KEY_FIRST
+                          : rescue_key(p.trigger, metric, p.tau, p.layer, static_cast<uint32_t>(h), static_cast<uint32_t>(t));
   }
   if (p.stats_only) return;
 
-  uint32_t base = 0;
-  const uint32_t cnt = static_cast<uint32_t>(std::popcount(mask));
-  if (cnt > 0) {
-    base = c.counters.next;
-    c.counters.next += cnt;
-    if (base + cnt > c.slots) {
-      const uint32_t keep = c.slots > base ? c.slots - base : 0;
-      uint32_t m = mask, kept = 0;
-      for (uint32_t k = 0; k < keep; ++k) {
-        uint32_t low = m & (~m + 1u);
-        kept |= low;
-        m ^= low;
-      }
-      c.counters.overflow += cnt - keep;
-      mask = kept;
+  // Rows in (head, position) order.
+  const std::vector<uint8_t> kept = assign_rows(keys, c.slots - c.counters.next);
+  uint32_t row = c.counters.next;
+  for (size_t i = 0; i < keys.size(); ++i) {
+    const size_t h = i / tokens, t = first + i % tokens;
+    uint32_t* dir = &c.dir[(h * (c.T / kBlock) + t / kBlock) * 2];
+    if (t % kBlock == 0) {
+      dir[0] = 0;
+      dir[1] = row;
     }
-    c.counters.rescued += static_cast<uint32_t>(std::popcount(mask));
+    if (!kept[i]) {
+      c.counters.overflow += keys[i] != 0;
+      continue;
+    }
+    dir[0] |= 1u << (t % kBlock);
+    if (c.pool8) {
+      uint16_t& scale = c.scale[h * c.T + t];
+      c.pool_s[row] = scale;
+      quantize_row8(src + i * kD, &c.pool_q[static_cast<size_t>(row) * kD], &scale);
+    } else {
+      std::memcpy(&c.pool[static_cast<size_t>(row) * kD], src + i * kD, kD * sizeof(uint16_t));
+    }
+    ++row;
   }
-  c.counters.sealed += kBlock;
-  const size_t d = (static_cast<size_t>(h) * (c.T / kBlock) + b) * 2;
-  c.dir[d] = mask;
-  c.dir[d + 1] = base;
-  for (int t = 0; t < kBlock; ++t) {
-    const uint32_t bit = 1u << t;
-    if (!(mask & bit)) continue;
-    const uint32_t slot = base + static_cast<uint32_t>(std::popcount(mask & (bit - 1)));
-    if (c.pool8) quantize_row8(src + t * kD, &c.pool_q[static_cast<size_t>(slot) * kD], &c.pool_s[slot]);
-    else std::memcpy(&c.pool[static_cast<size_t>(slot) * kD], src + t * kD, kD * sizeof(uint16_t));
-  }
+  c.counters.rescued += row - c.counters.next;
+  c.counters.next = row;
+  c.counters.sealed += static_cast<uint32_t>(keys.size());
 }
 
 bool is_rescued(const StreamCache& c, int h, int t) {
@@ -99,16 +114,23 @@ bool is_rescued(const StreamCache& c, int h, int t) {
   return (c.dir[d] >> (t % kBlock)) & 1u;
 }
 
-void lookup(const StreamCache& c, int h, int t, float* out) {
+uint32_t pool_row(const StreamCache& c, int h, int t) {
   const size_t d = (static_cast<size_t>(h) * (c.T / kBlock) + t / kBlock) * 2;
-  const uint32_t mask = c.dir[d], base = c.dir[d + 1], bit = 1u << (t % kBlock);
-  if (mask & bit) {
-    const uint32_t slot = base + static_cast<uint32_t>(std::popcount(mask & (bit - 1)));
-    if (c.pool8) dequantize_row8(&c.pool_q[static_cast<size_t>(slot) * kD], c.pool_s[slot], out);
-    else for (int e = 0; e < kD; ++e) out[e] = from_half_bits(c.pool[static_cast<size_t>(slot) * kD + e]);
+  return c.dir[d + 1] + static_cast<uint32_t>(std::popcount(c.dir[d] & ((1u << (t % kBlock)) - 1)));
+}
+
+uint16_t code_scale(const StreamCache& c, int h, int t) {
+  return c.pool8 && is_rescued(c, h, t) ? c.pool_s[pool_row(c, h, t)] : c.scale[static_cast<size_t>(h) * c.T + t];
+}
+
+void lookup(const StreamCache& c, int h, int t, float* out) {
+  const size_t at = static_cast<size_t>(h) * c.T + t;
+  if (is_rescued(c, h, t)) {
+    const size_t row = static_cast<size_t>(pool_row(c, h, t)) * kD;
+    if (c.pool8) dequantize_row8(&c.pool_q[row], c.scale[at], out);
+    else for (int e = 0; e < kD; ++e) out[e] = from_half_bits(c.pool[row + e]);
     return;
   }
-  const size_t at = static_cast<size_t>(h) * c.T + t;
   uint8_t codes[kD];
   unpack(&c.codes[at * c.cb()], c.fmt.bits, codes);
   dequantize(codes, from_half_bits(c.scale[at]), c.fmt.bits, c.fmt.levels, out);

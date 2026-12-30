@@ -1,0 +1,29 @@
+# Prototype kernels for prefill attention, 2026-12-29, Apple M5, macOS 27.0: one layer of Qwen3-4B's shape, synthetic activations, FP16 K and V.
+# GPU ms of the attention of 512 tokens on a cache of 32,768 (no append, no seal), median of interleaved runs. rel diff: relative L2 difference from the engine's kernel.
+# Names: Q_K_S = tiles of Q query rows and K keys, S simdgroups per threadgroup. parts: key partitions per head.
+# As lab_prefill_loads.txt, with key partitions. engine: the engine's kernel after the change (all loads of a tile first).
+layout 16_64   S 32 per lane, 0 misplaced; O 64 per lane, 0 misplaced
+layout b 16_64: 32 per lane, 0 misplaced
+layout b 32_64: 64 per lane, 0 misplaced
+layout b 32_32: 32 per lane, 0 misplaced
+layout b 64_64: 128 per lane, 0 misplaced
+
+32768 keys, 512 tokens: engine 24.791 ms, 11.00 TFLOPS
+16_64_4   staged loads 16 parts  4    27.679 ms   9.85 TFLOPS  rel diff 6.4e-05
+16_64_8   staged loads  8 parts  2    27.801 ms   9.81 TFLOPS  rel diff 2.1e-05
+16_64_8   staged loads  8 parts  4    27.889 ms   9.78 TFLOPS  rel diff 6.4e-05
+16_64_4   staged loads 16 parts  2    27.896 ms   9.78 TFLOPS  rel diff 2.1e-05
+16_64_4   staged loads 16 parts  8    27.917 ms   9.77 TFLOPS  rel diff 8.8e-05
+16_64_4   staged loads  8 parts  4    28.017 ms   9.73 TFLOPS  rel diff 6.4e-05
+16_64_8   staged loads  8 parts  8    28.116 ms   9.70 TFLOPS  rel diff 8.8e-05
+16_64_8   staged loads  8 parts  1    28.194 ms   9.67 TFLOPS  rel diff 7.4e-08
+16_64_4   staged loads  8 parts  8    28.364 ms   9.62 TFLOPS  rel diff 8.8e-05
+16_64_4   staged loads  8 parts  2    28.589 ms   9.54 TFLOPS  rel diff 2.1e-05
+16_64_4   staged loads 16 parts 16    28.666 ms   9.51 TFLOPS  rel diff 9.5e-05
+16_64_8   staged loads  8 parts 16    28.884 ms   9.44 TFLOPS  rel diff 9.5e-05
+16_64_4   staged loads  8 parts 16    29.040 ms   9.39 TFLOPS  rel diff 9.5e-05
+16_64_4   staged loads 16 parts  1    29.217 ms   9.33 TFLOPS  rel diff 7.4e-08
+16_64_4   staged loads  8 parts  1    29.448 ms   9.26 TFLOPS  rel diff 7.4e-08
+16_64_4   staged loads 16 parts 32    30.243 ms   9.02 TFLOPS  rel diff 9.7e-05
+16_64_8   staged loads  8 parts 32    30.551 ms   8.93 TFLOPS  rel diff 9.7e-05
+16_64_4   staged loads  8 parts 32    30.653 ms   8.90 TFLOPS  rel diff 9.7e-05

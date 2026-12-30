@@ -1,0 +1,16 @@
+# rescuekv_kernels attn, 2026-12-30T00:56:52
+# device Apple M5, engine 049c1ae94b57d1e1
+# conditions at start: power AC Power, low power mode off, thermal state fair, idle sleep blocked and display kept on, macOS Version 27.0 (Build 26A428)
+# 36 layer(s), 32 query heads, 8 KV heads, head dim 128, synthetic activations, the usual decode partitions of each cache
+# pause after filling the caches: 300 s
+# forward: GPU ms of one forward of `chunk` tokens on a cache holding `ctx` tokens (append, attention, the seal when due); seal: the seal alone in its own command buffer (chunk 512: 16 blocks per head; chunk 1: the decode step that completes a block, 1 block per head)
+# median of 10 runs after 2 warm-up rounds, configurations alternating in a rotating order; paired_speedup: FP16 time / this time in the same round, median and 95% block-bootstrap interval
+# decode rows: bytes_read = cache bytes holding tokens; GB/s = bytes_read / median; peak 153 GB/s
+cache,profile,ctx,chunk,what,median_ms,p10_ms,p90_ms,runs,bytes_read,gb_per_s,pct_of_peak,alloc_bytes,used_bytes,k_rescued_pct,v_rescued_pct,overflow,thermal,paired_speedup,paired_lo,paired_hi
+fp16,fp16,32768,1,forward,35.75052,35.68089,35.91672,10,4831838208,135.15,88.3,4916772864,4831838208,0.000,0.000,0,nominal,1.0000,1.0000,1.0000
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,32768,1,forward,10.06329,10.02070,10.08751,10,1062488356,105.58,69.0,1100973184,1062488356,4.502,4.494,0,nominal,3.5543,3.5514,3.5627
+rescuekv,k3-v3-rot-l2-5-int8-ctrk@block,32768,1,forward,17.15552,17.14642,17.18575,10,1062488356,61.93,40.5,1100973184,1062488356,4.502,4.494,0,nominal,2.0840,2.0809,2.0896
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,32768,512,seal,3.20196,3.17092,3.32992,10,0,0.00,0.0,1100973184,1062488356,4.502,4.494,0,fair,0.0000,0.0000,0.0000
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,32768,1,seal,0.68650,0.65658,0.70540,10,0,0.00,0.0,1100973184,1062488356,4.502,4.494,0,fair,0.0000,0.0000,0.0000
+rescuekv,k3-v3-rot-l2-5-int8-ctrk@block,32768,512,seal,3.21692,3.18145,3.28587,10,0,0.00,0.0,1100973184,1062488356,4.502,4.494,0,fair,0.0000,0.0000,0.0000
+rescuekv,k3-v3-rot-l2-5-int8-ctrk@block,32768,1,seal,0.71640,0.67883,0.73884,10,0,0.00,0.0,1100973184,1062488356,4.502,4.494,0,fair,0.0000,0.0000,0.0000

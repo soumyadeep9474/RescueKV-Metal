@@ -7,9 +7,12 @@
 //     quantizers with and without rotation, and the change in attention
 //     output when only K, only V, or both are quantized.
 //
-//   rescuekv_probe ppl --model GGUF --text FILE [--tokens 32768] [--chunk 32]
+//   rescuekv_probe ppl --model GGUF --text FILE --name NAME [--tokens 32768] [--chunk 32]
 //                     [--profiles fp16,k3-v3-norot-l2-2.5,...] [--out DIR]
 //     Perplexity with the FP16 cache and with fake-quantized caches.
+//
+// Results are never overwritten: probe_stats.csv or NAME.csv must not exist in
+// DIR (default results).
 #include <sys/stat.h>
 
 #include <algorithm>
@@ -19,7 +22,6 @@
 #include <functional>
 #include <memory>
 #include <numeric>
-#include <sstream>
 #include <string>
 #include <vector>
 
@@ -27,8 +29,10 @@
 #include "allocator.h"
 #include "bench_util.h"
 #include "device.h"
+#include "error.h"
 #include "gguf.h"
 #include "kv_cache.h"
+#include "machine.h"
 #include "qwen3.h"
 #include "ref/cache_ref.h"
 #include "ref/quant_ref.h"
@@ -65,17 +69,16 @@ double now_s() {
 void make_dir(const std::string& d) { mkdir(d.c_str(), 0755); }
 
 std::vector<int32_t> text_tokens(const Tokenizer& tok, const std::string& text, size_t n, const std::string& path) {
-  std::vector<int32_t> ids = tok.encode(text, false);
+  std::vector<int32_t> ids = tok.encode(text, Specials::None);
   if (ids.size() < n)
     fatal(path + " has only " + std::to_string(ids.size()) + " tokens; " + std::to_string(n) + " needed");
   ids.resize(n);
   return ids;
 }
 
-std::vector<std::string> provenance(const GgufFile& f, const std::string& text_path, const std::string& text, size_t tokens) {
-  return {"created " + now_iso(),
-          "model " + f.path() + " (" + (f.has("general.name") ? f.str("general.name") : std::string("?")) + ")",
-          "text " + text_path + " sha256 " + sha256_hex(text) + ", first " + std::to_string(tokens) + " tokens"};
+std::vector<std::string> provenance(const GgufFile& f, const std::string& text_path, size_t tokens) {
+  return {"created " + now_iso() + ", engine " + engine_id(), describe_model(f, file_id(f.path())),
+          "text " + file_id(text_path).describe() + ", first " + std::to_string(tokens) + " tokens"};
 }
 
 // ---- stats ----------------------------------------------------------------------------------
@@ -148,12 +151,13 @@ const AttnCfg kAttn[] = {{"K3/V3 norot", 3, 3, Uniform, false, false, false},
 constexpr int kNumAttn = sizeof(kAttn) / sizeof(kAttn[0]);
 
 // Quantizes and reconstructs one vector; returns the absolute error.
-float roundtrip(const float* x, int bits, Kind kind, bool rotate, ref::Stream s, float* out) {
+float roundtrip(const float* x, int bits, Kind kind, bool rotate, ref::Scale s, float* out) {
   float y[128], r[128];
   if (rotate) ref::rotate(x, y);
   else std::memcpy(y, x, sizeof y);
   if (kind == Affine) {
-    ref::affine_roundtrip(y, bits, r);
+    std::memcpy(r, y, sizeof r);
+    ref::affine_group(r, 128, 1, bits);
   } else {
     ref::Quantized q;
     const ref::Levels lv = kind == Lloyd ? ref::Levels::LloydMax : ref::Levels::Uniform;
@@ -197,7 +201,7 @@ double top4_share(const float* x) {
   return xx > 0 ? (double(t[0]) + t[1] + t[2] + t[3]) / xx : 0.0;
 }
 
-StreamStats stream_stats(const std::vector<float>& X, uint32_t H, uint32_t T, ref::Stream s) {
+StreamStats stream_stats(const std::vector<float>& X, uint32_t H, uint32_t T, ref::Scale s) {
   StreamStats st;
   const size_t n = size_t(H) * T;
   std::vector<float> norms(n);
@@ -247,7 +251,7 @@ StreamStats stream_stats(const std::vector<float>& X, uint32_t H, uint32_t T, re
 
 // Reconstructed copies of K and V for an attention config. Rescued tokens
 // (the 32 sinks and the largest errors across the layer's heads) stay exact.
-void reconstruct(const std::vector<float>& X, uint32_t H, uint32_t T, int bits, Kind kind, bool rotate, ref::Stream s,
+void reconstruct(const std::vector<float>& X, uint32_t H, uint32_t T, int bits, Kind kind, bool rotate, ref::Scale s,
                  double rescue_rate, bool center, std::vector<float>& out) {
   out.resize(X.size());
   const size_t n = size_t(H) * T;
@@ -309,19 +313,18 @@ void weighted_sum(const std::vector<float>& p, const float* V, uint32_t n, float
 }
 
 int run_stats(const ArgList& args) {
-  const std::string model_path = args.str("model", ""), text_path = args.str("text", "");
-  const size_t N = static_cast<size_t>(args.num("tokens", 8192));
-  const uint32_t n_pos = static_cast<uint32_t>(args.num("positions", 16));
+  const std::string model_path = args.need("model"), text_path = args.need("text");
+  const size_t N = static_cast<size_t>(args.num("tokens", 8192, 512, 1l << 20));
+  const uint32_t n_pos = static_cast<uint32_t>(args.num("positions", 16, 1, 512));
   const std::string out_dir = args.str("out", "results");
   args.check_used();
-  if (model_path.empty() || text_path.empty()) fatal("stats needs --model and --text");
   make_dir(out_dir);
 
   Device dev;
   Allocator al(dev);
-  GgufFile f(model_path);
+  const GgufFile f(model_path);
   Qwen3 model(dev, al, f, 512);
-  Tokenizer tok(f);
+  const Tokenizer tok(f);
   const std::string text = read_file(text_path);
   const std::vector<int32_t> ids = text_tokens(tok, text, N, text_path);
   const Qwen3Config& c = model.cfg();
@@ -353,8 +356,8 @@ int run_stats(const ArgList& args) {
       V[i] = ref::from_half_bits(Vc[l * layer_elems + i]);
     }
     LayerResult& r = res[l];
-    r.s[0] = stream_stats(K, H, T, ref::Stream::K);
-    r.s[1] = stream_stats(V, H, T, ref::Stream::V);
+    r.s[0] = stream_stats(K, H, T, ref::Scale::Unbiased);
+    r.s[1] = stream_stats(V, H, T, ref::Scale::LeastSquares);
 
     // Exact attention for every captured query.
     const std::vector<float>& Q = cache.queries(static_cast<uint32_t>(l));
@@ -371,8 +374,8 @@ int run_stats(const ArgList& args) {
     std::vector<float> Kq, Vq, pq, o(128);
     for (int a = 0; a < kNumAttn; ++a) {
       const AttnCfg& cfg = kAttn[a];
-      reconstruct(K, H, T, cfg.kbits, cfg.kind, cfg.rotate, ref::Stream::K, cfg.rescue ? rescue_rate : 0.0, cfg.center, Kq);
-      reconstruct(V, H, T, cfg.vbits, cfg.kind, cfg.rotate, ref::Stream::V, cfg.rescue ? rescue_rate : 0.0, cfg.center, Vq);
+      reconstruct(K, H, T, cfg.kbits, cfg.kind, cfg.rotate, ref::Scale::Unbiased, cfg.rescue ? rescue_rate : 0.0, cfg.center, Kq);
+      reconstruct(V, H, T, cfg.vbits, cfg.kind, cfg.rotate, ref::Scale::LeastSquares, cfg.rescue ? rescue_rate : 0.0, cfg.center, Vq);
       AttnStats& st = r.a[a];
       for (size_t j = 0; j < positions.size(); ++j)
         for (uint32_t hq = 0; hq < c.n_head; ++hq) {
@@ -397,13 +400,13 @@ int run_stats(const ArgList& args) {
 
   // ---- CSV (long format) ----
   {
-    std::vector<std::string> prov = provenance(f, text_path, text, N);
+    std::vector<std::string> prov = provenance(f, text_path, N);
     prov.push_back("attention change: mean relative L2 of the attention output over " + std::to_string(positions.size()) +
                    " query positions in the last 512 tokens x " + std::to_string(c.n_head) + " query heads");
     char b[200];
     std::snprintf(b, sizeof b, "rescue in attention configs: the 32 sinks plus the largest-error %.3f%% of other tokens per layer and stream", rescue_rate * 100);
     prov.push_back(b);
-    Csv csv(out_dir + "/probe_stats.csv", prov, "layer,stream,metric,config,value");
+    Csv csv(out_dir + "/probe_stats.csv", "", prov, "layer,stream,metric,config,value");
     const char* sn[2] = {"K", "V"};
     for (uint32_t l = 0; l < L; ++l) {
       for (int s = 0; s < 2; ++s) {
@@ -558,48 +561,44 @@ void save_baseline(const std::string& path, const std::string& key, const PplRun
 }
 
 int run_ppl(const ArgList& args) {
-  const std::string model_path = args.str("model", ""), text_path = args.str("text", "");
-  const size_t N = static_cast<size_t>(args.num("tokens", 32768));
-  const uint32_t chunk = static_cast<uint32_t>(args.num("chunk", 32));
+  const std::string model_path = args.need("model"), text_path = args.need("text");
+  const size_t N = static_cast<size_t>(args.num("tokens", 32768, 2, 1l << 20));
+  const uint32_t chunk = static_cast<uint32_t>(args.num("chunk", 32, 1, 4096));
   const std::string list =
       args.str("profiles", "fp16,k3-v3-norot-l2-2.5,k3-v3-rot-l2-2.5,k4-v3-rot-l2-2.5,k8-v3-rot-l2-2.5");
   const std::string out_dir = args.str("out", "results");
-  const std::string out_name = args.str("name", "probe_ppl");
+  const std::string out_name = args.need("name");
   const bool fresh = args.flag("fresh-baseline");
   args.check_used();
-  if (model_path.empty() || text_path.empty()) fatal("ppl needs --model and --text");
   make_dir(out_dir);
 
-  std::vector<std::string> specs;
-  {
-    std::stringstream ss(list);
-    for (std::string s; std::getline(ss, s, ',');)
-      if (!s.empty()) specs.push_back(s);
-  }
+  std::vector<std::string> specs = split_list(list);
   if (specs.empty() || specs[0] != "fp16") specs.insert(specs.begin(), "fp16");
+  check_profiles(specs);
 
   Device dev;
   Allocator al(dev);
-  GgufFile f(model_path);
+  const GgufFile f(model_path);
   Qwen3 model(dev, al, f, chunk);
-  Tokenizer tok(f);
+  const Tokenizer tok(f);
   const std::string text = read_file(text_path);
   const std::vector<int32_t> ids = text_tokens(tok, text, N, text_path);
   const ModelDims dims = model.cfg().dims();
 
-  std::vector<std::string> prov = provenance(f, text_path, text, N);
+  std::vector<std::string> prov = provenance(f, text_path, N);
   prov.push_back("one context of " + std::to_string(N) + " tokens, prefilled in chunks of " + std::to_string(chunk) +
                  "; every token after the first is scored");
   prov.push_back("fake quantization: sealed blocks are quantized and reconstructed inside the FP16 cache; the newest 32-63 tokens stay exact");
-  Csv csv(out_dir + "/" + out_name + ".csv", prov,
+  Csv csv(out_dir + "/" + out_name + ".csv", "", prov,
           "profile,tokens_scored,ppl,delta_ppl_pct,top1_agree_pct,mean_abs_dnll,k_rescued_pct,v_rescued_pct,k_overflow,v_overflow,wall_s,gpu_s");
   const size_t bucket = 4096;
-  Csv bcsv(out_dir + "/" + out_name + "_by_position.csv", prov, "profile,first_token,last_token,ppl");
+  Csv bcsv(out_dir + "/" + out_name + "_by_position.csv", "", prov, "profile,first_token,last_token,ppl");
 
   PplRun base;
   double base_ppl = 0;
-  const std::string base_path = out_dir + "/.fp16_baseline_" + std::to_string(N) + "_" + std::to_string(chunk) + ".bin";
-  const std::string base_key = f.path() + "|" + sha256_hex(text) + "|" + std::to_string(N) + "|" + std::to_string(chunk);
+  const std::string base_key = file_id(f.path()).sha256 + "|" + sha256_hex(text) + "|" + engine_id() + "|" + std::to_string(N) +
+                               "|" + std::to_string(chunk);
+  const std::string base_path = out_dir + "/.fp16_baseline_" + sha256_hex(base_key).substr(0, 16) + ".bin";
   std::printf("\n%-28s %9s %8s %8s %9s %8s %8s %9s %7s\n", "profile", "ppl", "dppl%", "top1%", "|dnll|", "K resc%", "V resc%",
               "overflow", "min");
   for (const std::string& spec : specs) {
@@ -609,9 +608,9 @@ int run_ppl(const ArgList& args) {
     PplRun r;
     std::unique_ptr<KvCache> cache;
     if (!quant && !fresh && load_baseline(base_path, base_key, r)) {
-      std::fprintf(stderr, "  [fp16] loaded the cached baseline %s\n", base_path.c_str());
+      std::fprintf(stderr, "  [fp16] loaded the cached baseline %s\n", base_name(base_path).c_str());
     } else {
-      if (quant) cache = std::make_unique<FakeQuantCache>(dev, al, dims, static_cast<uint32_t>(N), p);
+      if (quant) cache = std::make_unique<FakeQuantCache>(dev, al, dims, static_cast<uint32_t>(N), p, model.key_facts(p));
       else cache = std::make_unique<Fp16Cache>(dev, al, dims, static_cast<uint32_t>(N));
       dev.commit_residency();
       r = run_text(model, *cache, ids, chunk, label);
@@ -638,6 +637,7 @@ int run_ppl(const ArgList& args) {
     if (quant) {
       const auto* fq = static_cast<FakeQuantCache*>(cache.get());
       const auto tk = fq->totals(0), tv = fq->totals(1);
+      if (tk.nonfinite + tv.nonfinite > 0) fatal(label + ": the cache holds a NaN or an infinity");
       kres = tk.sealed ? 100.0 * double(tk.rescued) / double(tk.sealed) : 0.0;
       vres = tv.sealed ? 100.0 * double(tv.rescued) / double(tv.sealed) : 0.0;
       kov = tk.overflow;
@@ -663,16 +663,17 @@ int run_ppl(const ArgList& args) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (argc < 2) {
-    std::fprintf(stderr,
-                 "usage: rescuekv_probe stats --model GGUF --text FILE [--tokens 8192] [--positions 16] [--out DIR]\n"
-                 "       rescuekv_probe ppl --model GGUF --text FILE [--tokens 32768] [--chunk 32] [--profiles LIST] [--out DIR] [--name NAME]\n");
-    return 2;
-  }
-  const std::string mode = argv[1];
-  const ArgList args(argc, argv, 2);
-  const KeepAwake awake("rescuekv_probe " + mode, false);
-  if (mode == "stats") return run_stats(args);
-  if (mode == "ppl") return run_ppl(args);
-  fatal("unknown mode " + mode);
+  return run_main([&] {
+    const std::string mode = argc < 2 ? "" : argv[1];
+    int (*const run)(const ArgList&) = mode == "stats" ? run_stats : mode == "ppl" ? run_ppl : nullptr;
+    if (!run) {
+      std::fprintf(stderr,
+                   "usage: rescuekv_probe stats --model GGUF --text FILE [--tokens 8192] [--positions 16] [--out DIR]\n"
+                   "       rescuekv_probe ppl --model GGUF --text FILE --name NAME [--tokens 32768] [--chunk 32] [--profiles LIST] [--out DIR]\n");
+      return 2;
+    }
+    const ArgList args(argc, argv, 2);
+    const KeepAwake awake("rescuekv_probe " + mode, false);
+    return run(args);
+  });
 }

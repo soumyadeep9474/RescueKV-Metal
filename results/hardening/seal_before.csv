@@ -1,0 +1,18 @@
+# rescuekv_kernels attn, 2026-12-29T16:08:25
+# device Apple M5, engine 68a20686649b49c5
+# conditions at start: power AC Power, low power mode off, thermal state nominal, idle sleep blocked and display kept on
+# 1 layer(s), 32 query heads, 8 KV heads, head dim 128, synthetic activations, 64 decode partials
+# forward: GPU ms of one forward of `chunk` tokens on a cache holding `ctx` tokens (append, attention, the seal when due); seal: the seal alone in its own command buffer (chunk 512: 16 blocks per head; chunk 1: the decode step that completes a block, 1 block per head)
+# median of 60 runs after 3 warm-up rounds, configurations alternating in a rotating order
+# decode rows: bytes_read = cache bytes holding tokens; GB/s = bytes_read / median; peak 153 GB/s
+cache,profile,ctx,chunk,what,median_ms,p10_ms,p90_ms,runs,bytes_read,gb_per_s,pct_of_peak,alloc_bytes,used_bytes,k_rescued_pct,v_rescued_pct,overflow,thermal
+fp16,fp16,4096,1,forward,0.16575,0.16008,0.17783,60,16777216,101.22,66.2,19136512,16777216,0.000,0.000,0,nominal
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,4096,1,forward,0.09821,0.08821,0.10712,60,3782548,38.52,25.2,6871752,3782548,4.531,4.555,0,nominal
+rescuekv,k3-v3-rot-l2-2.5-ctrk,4096,1,forward,0.09529,0.08521,0.10608,60,3782528,39.69,25.9,6855368,3782528,2.310,2.304,0,nominal
+fp16,fp16,4096,512,forward,6.11700,5.87362,6.95262,60,0,0.00,0.0,19136512,16777216,0.000,0.000,0,nominal
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,4096,512,forward,7.16021,6.87550,8.47846,60,0,0.00,0.0,6871752,3782548,4.548,4.543,0,nominal
+rescuekv,k3-v3-rot-l2-2.5-ctrk,4096,512,forward,7.21562,6.97025,8.94250,60,0,0.00,0.0,6855368,3782528,2.259,2.267,0,nominal
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,4096,512,seal,0.03613,0.03575,0.03696,60,0,0.00,0.0,6871752,3782548,4.526,4.550,0,nominal
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,4096,1,seal,0.00550,0.00538,0.00563,60,0,0.00,0.0,6871752,3782548,4.526,4.550,0,nominal
+rescuekv,k3-v3-rot-l2-2.5-ctrk,4096,512,seal,0.03496,0.03454,0.03767,60,0,0.00,0.0,6855368,3782528,2.304,2.307,0,nominal
+rescuekv,k3-v3-rot-l2-2.5-ctrk,4096,1,seal,0.00500,0.00475,0.00521,60,0,0.00,0.0,6855368,3782528,2.304,2.307,0,nominal

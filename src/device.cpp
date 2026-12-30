@@ -8,11 +8,19 @@
 
 #include "device.h"
 
+#include <mach-o/dyld.h>
+#include <unistd.h>
+
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <set>
+#include <utility>
+
+#include "error.h"
+#include "parse_num.h"
 
 namespace rkv {
 
@@ -33,10 +41,19 @@ NS::String* ns(const std::string& s) { return NS::String::string(s.c_str(), NS::
 
 }  // namespace
 
-void fatal(const std::string& msg) {
-  std::fprintf(stderr, "rescuekv: %s\n", msg.c_str());
-  std::fflush(stderr);
-  std::exit(1);
+std::string program_path() {
+  uint32_t size = 0;
+  _NSGetExecutablePath(nullptr, &size);
+  std::string exe(size, '\0');
+  if (_NSGetExecutablePath(exe.data(), &size) != 0) fatal("cannot find the path of this program");
+  exe.resize(exe.find('\0'));
+  return exe;
+}
+
+std::string metallib_path() {
+  if (const char* env = std::getenv("RESCUEKV_METALLIB")) return env;
+  const std::string exe = program_path(), beside = exe.substr(0, exe.rfind('/') + 1) + "rescuekv.metallib";
+  return access(beside.c_str(), R_OK) == 0 ? beside : RESCUEKV_METALLIB;
 }
 
 // ---- Function constants ------------------------------------------------------------
@@ -87,8 +104,7 @@ Device::Device() {
   // Prefill attention uses Metal 4 tensor operations.
   if (!dev_->supportsFamily(MTL::GPUFamilyMetal4)) fatal(name() + " does not support Metal 4");
   queue_ = NS::TransferPtr(dev_->newCommandQueue());
-  const char* env = std::getenv("RESCUEKV_METALLIB");
-  const std::string path = env ? env : RESCUEKV_METALLIB;
+  const std::string path = metallib_path();
   NS::Error* err = nullptr;
   lib_ = NS::TransferPtr(dev_->newLibrary(ns(path), &err));
   if (!lib_) fatal("cannot load shader library " + path + ": " + err_str(err));
@@ -97,8 +113,8 @@ Device::Device() {
   residency_ = NS::TransferPtr(dev_->newResidencySet(desc.get(), &err));
   if (!residency_) fatal("cannot create residency set: " + err_str(err));
   queue_->addResidencySet(residency_.get());
-  if (const char* t = std::getenv("RESCUEKV_GPU_TIMEOUT")) trace_.timeout_s = std::atof(t);
-  if (const char* t = std::getenv("RESCUEKV_GPU_TRACE")) trace_.on = std::atoi(t) != 0;
+  if (const char* t = std::getenv("RESCUEKV_GPU_TIMEOUT")) trace_.timeout_s = parse_real(t, "RESCUEKV_GPU_TIMEOUT", 0, 1e6);
+  if (const char* t = std::getenv("RESCUEKV_GPU_TRACE")) trace_.on = parse_int<int>(t, "RESCUEKV_GPU_TRACE", 0, 1) == 1;
   if (trace_.on && trace_.timeout_s <= 0) trace_.timeout_s = 300;
   if (trace_.timeout_s > 0) {
     trace_.event = NS::TransferPtr(dev_->newSharedEvent());
@@ -131,6 +147,43 @@ MTL::ComputePipelineState* Device::pipeline(const std::string& name, const FnCon
   return raw;
 }
 
+namespace {
+constexpr NS::UInteger kSamples = 4096;  // 32 KB, the most a sample buffer holds
+}
+
+void Device::start_profile() {
+  Pool pool;
+  if (!dev_->supportsCounterSampling(MTL::CounterSamplingPointAtStageBoundary)) fatal(name() + " cannot time single kernels");
+  const NS::Array* sets = dev_->counterSets();
+  const MTL::CounterSet* stamps = nullptr;
+  for (NS::UInteger i = 0; sets && i < sets->count(); ++i) {
+    const auto* s = sets->object<MTL::CounterSet>(i);
+    if (s->name()->isEqualToString(MTL::CommonCounterSetTimestamp)) stamps = s;
+  }
+  if (!stamps) fatal(name() + " has no time stamp counter");
+  auto desc = NS::TransferPtr(MTL::CounterSampleBufferDescriptor::alloc()->init());
+  desc->setCounterSet(stamps);
+  desc->setSampleCount(kSamples);
+  desc->setStorageMode(MTL::StorageModeShared);
+  NS::Error* err = nullptr;
+  samples_ = NS::TransferPtr(dev_->newCounterSampleBuffer(desc.get(), &err));
+  if (!samples_) fatal("cannot create a counter sample buffer: " + err_str(err));
+  fence_ = NS::TransferPtr(dev_->newFence());
+  kernel_times_.clear();
+}
+
+std::map<std::string, Device::KernelTime> Device::stop_profile() {
+  samples_.reset();
+  fence_.reset();
+  return std::move(kernel_times_);
+}
+
+void Device::add_profile(const std::string& kernel, uint64_t dispatches, double ms) {
+  KernelTime& t = kernel_times_[kernel];
+  t.dispatches += dispatches;
+  t.ms += ms;
+}
+
 void Device::add_resident(const MTL::Allocation* a) {
   residency_->addAllocation(a);
   residency_dirty_ = true;
@@ -150,11 +203,11 @@ void Device::commit_residency() {
 
 // ---- Command buffer -----------------------------------------------------------------
 
-Cmd::Cmd(Device& d) : dev_(d), trace_(d.trace().on) {
+Cmd::Cmd(Device& d) : dev_(d), trace_(d.trace().on), profile_(!d.trace().on && d.profile_samples() != nullptr) {
   pool_ = NS::AutoreleasePool::alloc()->init();
   d.commit_residency();
   cb_ = NS::RetainPtr(d.queue()->commandBuffer());
-  enc_ = NS::RetainPtr(cb_->computeCommandEncoder());
+  enc_ = NS::RetainPtr(cb_->computeCommandEncoder(MTL::DispatchTypeConcurrent));
 }
 
 Cmd::~Cmd() {
@@ -172,18 +225,27 @@ void Cmd::set(MTL::ComputePipelineState* p) {
 
 void Cmd::buf(uint32_t index, const MTL::Buffer* b, size_t offset) {
   enc_->setBuffer(b, offset, index);
-  if (trace_) sbind_[index] = Bind{b, offset, {}};
+  if (trace_ || profile_) sbind_[index] = Bind{b, offset, {}};
 }
 
 void Cmd::bytes(uint32_t index, const void* p, size_t n) {
   enc_->setBytes(p, n, index);
-  if (trace_)
+  if (trace_ || profile_)
     sbind_[index] = Bind{nullptr, 0, std::vector<uint8_t>(static_cast<const uint8_t*>(p), static_cast<const uint8_t*>(p) + n)};
 }
 
 void Cmd::tgmem(uint32_t index, size_t n) {
   enc_->setThreadgroupMemoryLength(n, index);
-  if (trace_) stg_[index] = n;
+  if (trace_ || profile_) stg_[index] = n;
+}
+
+void Cmd::replay_bindings() {
+  enc_->setComputePipelineState(cur_);
+  for (const auto& [i, b] : sbind_) {
+    if (b.buf) enc_->setBuffer(b.buf, b.offset, i);
+    else enc_->setBytes(b.bytes.data(), b.bytes.size(), i);
+  }
+  for (const auto& [i, n] : stg_) enc_->setThreadgroupMemoryLength(n, i);
 }
 
 void Cmd::dispatch(uint32_t gx, uint32_t gy, uint32_t gz, uint32_t tx, uint32_t ty, uint32_t tz) {
@@ -192,7 +254,10 @@ void Cmd::dispatch(uint32_t gx, uint32_t gy, uint32_t gz, uint32_t tx, uint32_t 
   if (threads > cur_->maxTotalThreadsPerThreadgroup())
     fatal("threadgroup of " + std::to_string(threads) + " threads exceeds the pipeline limit of " +
           std::to_string(cur_->maxTotalThreadsPerThreadgroup()));
-  if (gx == 0 || gy == 0 || gz == 0) return;
+  if (gx == 0 || gy == 0 || gz == 0) {
+    overlap_ = false;  // it was for this dispatch
+    return;
+  }
   if (trace_) {
     Device::Trace& tr = dev_.trace();
     if (enc_used_) {
@@ -201,12 +266,7 @@ void Cmd::dispatch(uint32_t gx, uint32_t gy, uint32_t gz, uint32_t tx, uint32_t 
       enc_->endEncoding();
       cb_->encodeSignalEvent(tr.event.get(), recs_.back().value);
       enc_ = NS::RetainPtr(cb_->computeCommandEncoder());
-      enc_->setComputePipelineState(cur_);
-      for (const auto& [i, b] : sbind_) {
-        if (b.buf) enc_->setBuffer(b.buf, b.offset, i);
-        else enc_->setBytes(b.bytes.data(), b.bytes.size(), i);
-      }
-      for (const auto& [i, n] : stg_) enc_->setThreadgroupMemoryLength(n, i);
+      replay_bindings();
     }
     Rec r{++tr.value, cur_, {gx, gy, gz}, {tx, ty, tz}, {}};
     for (const auto& [i, b] : sbind_)
@@ -214,6 +274,28 @@ void Cmd::dispatch(uint32_t gx, uint32_t gy, uint32_t gz, uint32_t tx, uint32_t 
     recs_.push_back(std::move(r));
     enc_used_ = true;
   }
+  if (profile_) {
+    if (!started_ || !overlap_) {
+      if (2 * timed_.size() + 2 > kSamples) fatal("too many dispatches to time in one command buffer");
+      if (started_) enc_->updateFence(dev_.profile_fence());
+      enc_->endEncoding();
+      const auto desc = MTL::ComputePassDescriptor::computePassDescriptor();
+      desc->setDispatchType(MTL::DispatchTypeConcurrent);
+      auto* at = desc->sampleBufferAttachments()->object(0);
+      at->setSampleBuffer(dev_.profile_samples());
+      at->setStartOfEncoderSampleIndex(2 * timed_.size());
+      at->setEndOfEncoderSampleIndex(2 * timed_.size() + 1);
+      enc_ = NS::RetainPtr(cb_->computeCommandEncoder(desc));
+      if (started_) enc_->waitForFence(dev_.profile_fence());
+      replay_bindings();
+      timed_.emplace_back();
+    }
+    timed_.back().push_back(dev_.pipeline_name(cur_));
+  } else if (started_ && !overlap_) {
+    enc_->memoryBarrier(MTL::BarrierScopeBuffers);
+  }
+  started_ = true;
+  overlap_ = false;
   enc_->dispatchThreadgroups(MTL::Size(gx, gy, gz), MTL::Size(tx, ty, tz));
 }
 
@@ -230,6 +312,24 @@ void Cmd::run() {
   cb_->waitUntilCompleted();
   done_ = true;
   if (cb_->status() == MTL::CommandBufferStatusError) fatal("command buffer failed: " + err_str(cb_->error()));
+  if (!timed_.empty()) read_profile();
+}
+
+void Cmd::read_profile() {
+  NS::Data* data = dev_.profile_samples()->resolveCounterRange(NS::Range(0, 2 * timed_.size()));
+  if (!data || data->length() < 2 * timed_.size() * sizeof(MTL::CounterResultTimestamp)) fatal("cannot read the time stamps");
+  const auto* t = static_cast<const MTL::CounterResultTimestamp*>(data->bytes());
+  for (size_t i = 0; i < timed_.size(); ++i) {
+    std::string name;
+    std::set<std::string> seen;
+    for (const std::string& key : timed_[i]) {
+      const std::string kernel = key.substr(0, key.find('|'));  // without its constants
+      if (seen.insert(kernel).second) name += (name.empty() ? "" : "+") + kernel;
+    }
+    if (t[2 * i].timestamp == MTL::CounterErrorValue || t[2 * i + 1].timestamp == MTL::CounterErrorValue)
+      fatal("no time stamp for " + name);
+    dev_.add_profile(name, timed_[i].size(), double(t[2 * i + 1].timestamp - t[2 * i].timestamp) * 1e-6);  // from ns
+  }
 }
 
 void Cmd::report_hang(uint64_t last) const {

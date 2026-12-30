@@ -1,0 +1,39 @@
+# Prototype kernels for prefill attention, 2026-12-29, Apple M5, macOS 27.0: one layer of Qwen3-4B's shape, synthetic activations, FP16 K and V.
+# GPU ms of the attention of 512 tokens on a cache of 32,768 (no append, no seal), median of interleaved runs. rel diff: relative L2 difference from the engine's kernel.
+# Names: Q_K_S = tiles of Q query rows and K keys, S simdgroups per threadgroup. parts: key partitions per head.
+# b_Q_K_t: the matrix units read K and V straight from device memory; t = 1: with the transposed layout of the product.
+layout 16_64   S 32 per lane, 0 misplaced; O 64 per lane, 0 misplaced
+layout b 16_64: 32 per lane, 0 misplaced
+layout b 32_64: 64 per lane, 0 misplaced
+layout b 32_32: 32 per lane, 0 misplaced
+layout b 64_64: 128 per lane, 0 misplaced
+
+32768 keys, 512 tokens: engine 40.751 ms, 6.69 TFLOPS
+16_32_8   staged parts  1    30.727 ms   8.88 TFLOPS  rel diff 2.0e-06
+16_32_8   staged parts  8    31.349 ms   8.70 TFLOPS  rel diff 8.8e-05
+16_64_4   staged parts  1    40.969 ms   6.66 TFLOPS  rel diff 7.4e-08
+16_64_4   staged parts  8    41.887 ms   6.51 TFLOPS  rel diff 8.8e-05
+b_32_64_0 staged parts  1    48.430 ms   5.63 TFLOPS  rel diff 8.7e-08
+b_32_64_1 staged parts  1    48.897 ms   5.58 TFLOPS  rel diff 8.7e-08
+b_32_64_0 staged parts  8    53.928 ms   5.06 TFLOPS  rel diff 8.8e-05
+b_32_64_1 staged parts  8    53.969 ms   5.05 TFLOPS  rel diff 8.8e-05
+b_32_32_1 staged parts  1    63.391 ms   4.30 TFLOPS  rel diff 2.0e-06
+b_32_32_0 staged parts  1    64.507 ms   4.23 TFLOPS  rel diff 2.0e-06
+b_32_32_1 staged parts  8    69.810 ms   3.91 TFLOPS  rel diff 8.8e-05
+b_32_32_0 staged parts  8    70.327 ms   3.88 TFLOPS  rel diff 8.8e-05
+b_16_64_0 staged parts  8   103.933 ms   2.62 TFLOPS  rel diff 8.8e-05
+b_16_64_1 staged parts  8   107.303 ms   2.54 TFLOPS  rel diff 8.8e-05
+b_16_32_1 staged parts  8   112.377 ms   2.43 TFLOPS  rel diff 8.8e-05
+b_16_128_1 staged parts  8   114.303 ms   2.39 TFLOPS  rel diff 8.8e-05
+b_16_128_0 staged parts  8   114.315 ms   2.39 TFLOPS  rel diff 8.8e-05
+b_16_32_0 staged parts  8   118.740 ms   2.30 TFLOPS  rel diff 8.8e-05
+b_16_32_1 staged parts  1   120.599 ms   2.26 TFLOPS  rel diff 2.0e-06
+b_16_32_0 staged parts  1   123.305 ms   2.21 TFLOPS  rel diff 2.0e-06
+b_16_64_0 staged parts  1   123.375 ms   2.21 TFLOPS  rel diff 8.7e-08
+b_64_64_1 staged parts  8   123.901 ms   2.20 TFLOPS  rel diff 8.8e-05
+b_16_64_1 staged parts  1   124.073 ms   2.20 TFLOPS  rel diff 8.7e-08
+b_64_64_1 staged parts  1   128.788 ms   2.12 TFLOPS  rel diff 8.7e-08
+b_16_128_1 staged parts  1   139.569 ms   1.95 TFLOPS  rel diff 2.7e-06
+b_16_128_0 staged parts  1   141.019 ms   1.93 TFLOPS  rel diff 2.7e-06
+b_64_32_1 staged parts  8   151.506 ms   1.80 TFLOPS  rel diff 8.8e-05
+b_64_32_1 staged parts  1   161.442 ms   1.69 TFLOPS  rel diff 2.0e-06

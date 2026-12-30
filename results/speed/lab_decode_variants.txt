@@ -1,0 +1,28 @@
+# The cache's share of a decode step (append and attention), 2026-12-30, Apple M5, macOS 27.0: 12 layers of Qwen3-4B's shape, 32,768 tokens, synthetic activations, 5% INT8 pool.
+# GPU ms per layer, median (and least) of 40 rounds, every kernel in every round; then the time of each kernel by itself. int8: rkv_attn_int8 (DECISIONS.md, D28), with one change each:
+# same: none. branch: pool rows are requested only for blocks that have some. late: a tile is requested when it is needed, not during the one before.
+# over: every code is written, then pool rows over it. ahead: the directory is read two tiles ahead. novs: no scales with the Values. three: 3 rows requested ahead, not 4.
+# block, tok: the older decode kernels. fp16: the FP16 cache.
+32736 sealed of 32768, pool rows 11783 + 11754 of 13120
+int8         0.2737 ms per layer (0.2725)
+int8.same    0.2727 ms per layer (0.2719)
+int8.branch  0.2725 ms per layer (0.2716)
+int8.late    0.2710 ms per layer (0.2705)
+int8.over    0.2702 ms per layer (0.2694)
+int8.ahead   0.2758 ms per layer (0.2747)
+int8.novs    0.2755 ms per layer (0.2739)
+int8.three   0.2681 ms per layer (0.2673)
+block        0.4786 ms per layer (0.4760)
+tok          1.0372 ms per layer (1.0334)
+fp16         1.0013 ms per layer (0.9988)
+int8          rkv_append 0.0036  rkv_attn_hot+rkv_attn_int8 0.2565  rkv_attn_merge 0.0156
+int8.same     rkv_append 0.0036  rkv_attn_hot+rkv_attn_int8_same 0.2551  rkv_attn_merge 0.0156
+int8.branch   rkv_append 0.0036  rkv_attn_hot+rkv_attn_int8_branch 0.2550  rkv_attn_merge 0.0156
+int8.late     rkv_append 0.0036  rkv_attn_hot+rkv_attn_int8_late 0.2539  rkv_attn_merge 0.0156
+int8.over     rkv_append 0.0036  rkv_attn_hot+rkv_attn_int8_over 0.2529  rkv_attn_merge 0.0156
+int8.ahead    rkv_append 0.0036  rkv_attn_hot+rkv_attn_int8_ahead 0.2586  rkv_attn_merge 0.0156
+int8.novs     rkv_append 0.0036  rkv_attn_hot+rkv_attn_int8_novs 0.2574  rkv_attn_merge 0.0156
+int8.three    rkv_append 0.0036  rkv_attn_hot+rkv_attn_int8_three 0.2507  rkv_attn_merge 0.0156
+block         rkv_append 0.0024  rkv_attn_hot+rkv_attn_map 0.4667  rkv_attn_merge 0.0083
+tok           rkv_append 0.0025  rkv_attn_hot+rkv_attn_map_tok 1.0241  rkv_attn_merge 0.0094
+fp16          fp16_append 0.0020  fp16_attn_map 0.9988  fp16_attn_merge 0.0035

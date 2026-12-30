@@ -1,0 +1,8 @@
+# Prompt token counts for the same text in composed (NFC) and decomposed (NFD) form. Apple M5 MacBook Air, macOS 27.0, 2026-12-29
+# Ollama 0.40.25: prompt_eval_count of a raw prompt with qwen3:4b-instruct-2507-q4_K_M; rescuekv: this project's tokenizer with the same file
+# Equal counts for the two forms are what a tokenizer that normalizes gives
+text,ollama nfc,ollama nfd,rescuekv nfc,rescuekv nfd
+"Café Zürich, naïve façade, Łódź, señor, crème brûlée",23,38,23,23
+"Việt Nam: tiếng Việt có nhiều dấu",9,33,9,9
+"한국어 형태소 분석",7,25,7,7
+"が ぎ ぐ げ ご ガ ギ グ",15,31,15,15

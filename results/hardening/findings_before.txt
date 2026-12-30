@@ -1,0 +1,57 @@
+# The defects of the hardening round, shown on the code of commit 110e23c before it was changed. Apple M5 MacBook Air, macOS 27.0, 2026-12-29
+# Numbers 1 to 10 are test programs that call the old code; the first list compiles the old sources unchanged.
+1. F32 tensor of 4 elements at offset 2^64-64
+rescuekv: tensor t extends past the end of the file
+   -> exit status 1
+2. F32 tensor of shape [2^33, 2^33]
+   accepted: nbytes 0, rows 8589934592
+   -> exit status 0
+3. Q4_K tensor with zero dimensions
+   -> killed by signal 11 (Segmentation fault: 11)
+4. general.alignment = 0
+   accepted: tensor data at file offset 0 (inside the header)
+   -> exit status 0
+5. u64() of a float key, str() of an integer key
+   u64(a) = 0, str(b) = ''
+   -> exit status 0
+8. argmax with NaN logits
+   argmax(NaN,1,9,2) = 0, argmax(1,NaN,9,2) = 2
+   -> exit status 0
+9. quantize() of a vector with a NaN, and with an infinity
+   bad value nan: err 0.000000, scale bits 0x0000, err > 1e-6: no
+   bad value inf: err nan, scale bits 0x7e00, err > 1e-6: no
+   -> exit status 0
+1. accepted: offset 18446744073709547616, nbytes 4096, file 256 bytes; data starts -4000 bytes from the mapping
+6. one user message gives 3 <|im_start|> tokens (2 expected)
+7. one 4000-letter word: 0.04 s, 2131 tokens
+7. one 8000-letter word: 0.11 s, 4292 tokens
+7. one 16000-letter word: 0.33 s, 8613 tokens
+10. rescue policy under a shift of the error scale (8 heads, rho 5%, lognormal sigma 0.25, 10 seeds)
+   cap   4096 chunk 512, no shift           dropped      0, pool used  89.6%, squared error removed 10.60% (best possible 12.61%), pool 1626
+   cap   4096 chunk 512, x1.5 from 75%      dropped   1258, pool used 100.0%, squared error removed  9.88% (best possible 15.86%), pool 1626
+   cap   4096 chunk 512, x1.25 from 90%     dropped    328, pool used 100.0%, squared error removed 11.56% (best possible 13.14%), pool 1626
+   cap   4096 chunk 512, x0.67 from 25%     dropped      0, pool used  54.8%, squared error removed  7.09% (best possible 15.86%), pool 1626
+   cap  32768 chunk 512, x1.5 from 75%      dropped      0, pool used  90.2%, squared error removed  9.58% (best possible 15.89%), pool 13095
+
+The findings that need a model file or the command line, on the old program (commit 110e23c) and the new one:
+== a valid tiny model
+old  exit 0 | ?[PAD35][PAD35]?? | 
+new  exit 0 | ?[PAD35][PAD35]?? | 
+== attn_q with 1,024 times the rows the metadata implies (Metal validation on)
+old  exit 134 |  | 2   rescuekv                            0x00000001020facc0 main + 3184 3   dyld                                0x0000000188a77e80 start + 6688 
+new  exit 1 |  | rescuekv: tensor blk.0.attn_q.weight has shape [256, 262144]; the metadata implies [256, 256] 
+== 10 query heads over 2 KV heads
+old  exit 1 |  | rescuekv: prefill attention needs 16 / (query heads per KV head) to be whole 
+new  exit 1 |  | rescuekv: 10 query heads over 2 KV heads are not supported: 1, 2, 4 or 8 query heads per KV head are 
+== F16 matrices
+old  exit 1 |  | rescuekv: matrix blk.0.attn_q.weight has type F16; supported: Q4_K, Q6_K, F32 
+new  exit 0 | lll?? | 
+== --ctx abc
+old  exit 134 |  | libc++abi: terminating due to uncaught exception of type std::invalid_argument: stoul: no conversion 
+new  exit 2 |  | rescuekv: --ctx: 'abc' is not a whole number 
+== --ctx 4294967552 (2^32 + 256)
+old  exit 0 | Hello!? | prefill: 9 tokens, 64.1 ms wall, 62.8 ms GPU, 140.4 tok/s decode: 2 tokens, 22.9 ms wall, 21.5 ms GPU, 43.7 tok/s 
+new  exit 2 |  | rescuekv: --ctx: 4294967552 is not between 1 and 4194304 
+== --ctx 300000, beyond the trained 262144
+old  exit 0 | Hello!? | 
+new  exit 1 |  | rescuekv: --ctx 300000 is more than the 262144 tokens the model was trained on 

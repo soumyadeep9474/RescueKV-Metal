@@ -1,0 +1,25 @@
+# rescuekv_kernels e2e, 2026-12-30T02:17:33
+# device Apple M5, engine 049c1ae94b57d1e1
+# model Qwen3 4B Instruct 2507: sha256-85e4a5b7b8ef0e48af0e8658f5aaab9c2324c76c1641493f4d1e25fce54b18b9, 2497280480 bytes, sha256 85e4a5b7b8ef0e48af0e8658f5aaab9c2324c76c1641493f4d1e25fce54b18b9; layers 36, embd 2560, heads 32, kv heads 8, head dim 128, ffn 9728, vocab 151936, trained ctx 262144, rope base 5000000, eps 1e-06, tied output
+# text manual.txt, 1355514 bytes, sha256 e7f50da3156d389bc07febd72a80aa6c488473c7b41a4f0a66a71cf434addd7d
+# conditions at start: power AC Power, low power mode off, thermal state fair, idle sleep blocked and display kept on, macOS Version 27.0 (Build 26A428)
+# the usual decode partitions of each cache
+# pause after filling the caches: 0 s
+# GPU ms of one whole forward (every layer, logits of the last token) on caches filled by running the model on the first `ctx` tokens of the text (312666 tokens, wrapping around), in chunks of 512: a decode step, and a prefill chunk of 512 tokens, continuing the text
+# median of 12 runs after 2 warm-up rounds, configurations alternating in a rotating order
+# decode bytes_read = weights read per token (2491323904 bytes) + cache bytes holding tokens; ceiling_speedup = (weights + FP16 cache) / (weights + this cache), the most a decode step can gain at equal bandwidth (section 4 of the design)
+# speedup_vs_fp16: ratio of the medians; paired_speedup: FP16 time / this time in the same round, median and 95% block-bootstrap interval
+# fp16-ref64 rows: an FP16 cache holding 64 tokens, timed in the same rounds as the other rows of that ctx; it does all the work of a step outside attention, so (a row's time - this one's) is that step's attention in the model; k/v_rescued_pct and overflow: as the last run of that step left the cache
+cache,profile,ctx,step,median_ms,p10_ms,p90_ms,runs,tokens_per_s,bytes_read,gb_per_s,pct_of_peak,alloc_bytes,used_bytes,speedup_vs_fp16,ceiling_speedup,k_rescued_pct,v_rescued_pct,overflow,thermal,paired_speedup,paired_lo,paired_hi
+fp16,fp16,4096,decode,40.6980,39.5179,42.4647,12,24.57,3095303680,76.06,49.7,688914432,603979776,1.0000,1.0000,0.000,0.000,0,fair,1.0000,1.0000,1.0000
+fp16,fp16,4096,prefill,750.1373,734.9466,789.5056,12,682.54,0,0.00,0.0,688914432,603979776,1.0000,0.0000,0.000,0.000,0,fair,1.0000,1.0000,1.0000
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,4096,decode,37.8101,35.4181,39.2804,12,26.45,2628112352,69.51,45.4,163742848,136788448,1.0764,1.1778,5.038,4.453,0,fair,1.1099,1.0823,1.1161
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,4096,prefill,773.8989,746.0919,827.5816,12,661.59,0,0.00,0.0,163742848,136788448,0.9693,0.0000,4.536,4.437,0,fair,0.9742,0.9233,0.9859
+fp16,fp16-ref64,4096,decode,34.5227,33.4499,35.1243,12,28.97,2500761088,72.44,47.3,94371840,9437184,0.0000,0.0000,0.000,0.000,0,fair,0.0000,0.0000,0.0000
+fp16,fp16-ref64,4096,prefill,562.1985,550.0063,582.0164,12,910.71,0,0.00,0.0,94371840,9437184,0.0000,0.0000,0.000,0.000,0,fair,0.0000,0.0000,0.0000
+fp16,fp16,32768,decode,90.4749,83.8863,98.0547,12,11.05,7323162112,80.94,52.9,4916772864,4831838208,1.0000,1.0000,0.000,0.000,0,fair,1.0000,1.0000,1.0000
+fp16,fp16,32768,prefill,2262.4215,2235.6344,2293.9380,12,226.31,0,0.00,0.0,4916772864,4831838208,1.0000,0.0000,0.000,0.000,0,fair,1.0000,1.0000,1.0000
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,32768,decode,49.1014,45.9998,54.9322,12,20.37,3554399600,72.39,47.3,1100973184,1063075696,1.8426,2.0603,4.571,4.473,0,fair,1.8383,1.7694,1.8597
+rescuekv,k3-v3-rot-l2-5-int8-ctrk,32768,prefill,2344.2311,2308.9907,2382.1875,12,218.41,0,0.00,0.0,1100973184,1063075696,0.9651,0.0000,4.508,4.482,0,fair,0.9679,0.9478,0.9757
+fp16,fp16-ref64,32768,decode,34.2762,29.7773,36.6565,12,29.17,2500761088,72.96,47.7,94371840,9437184,0.0000,0.0000,0.000,0.000,0,fair,0.0000,0.0000,0.0000
+fp16,fp16-ref64,32768,prefill,610.7847,595.5597,624.0008,12,838.27,0,0.00,0.0,94371840,9437184,0.0000,0.0000,0.000,0.000,0,fair,0.0000,0.0000,0.0000

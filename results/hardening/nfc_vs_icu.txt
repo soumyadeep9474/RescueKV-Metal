@@ -1,0 +1,4 @@
+# nfc.cpp against macOS's ICU (libicucore). Apple M5 MacBook Air, macOS 27.0, 2026-12-29
+checked 1102075 code points (9988 newer than 15.1 left out)
+combining class differs 0, decomposition differs 0, NFC alone differs 0, NFC in context differs 0
+random sequences: 0 of 3000000 differ; decomposed characters with marks mixed in: 0 of 3000000 differ

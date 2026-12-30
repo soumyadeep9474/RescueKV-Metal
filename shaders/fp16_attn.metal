@@ -66,9 +66,15 @@ kernel void fp16_attn_prefill(
 {
   device const half4* Kh = K + size_t(tg.y) * a.head_stride * 32;
   device const half4* Vh = V + size_t(tg.y) * a.head_stride * 32;
-  pf::prefill(q, out, part, a, smem, tg, tid, sg, lane, FC_G, FC_PF_FAST,
-              [&](uint t, uint c4) { return Kh[size_t(t) * 32 + c4]; },
-              [&](uint t, uint c4) { return Vh[size_t(t) * 32 + c4]; });
+  pf::prefill<RKV_PF_SG>(
+      q, out, part, a, smem, tg, sg, lane, FC_G, FC_PF_FAST,
+      [&](threadgroup half* tile, uint k0, uint ke) {
+        pf::copy_rows<PF_NK, RKV_PF_SG * 32>(Kh + size_t(k0) * 32, tile, ke - k0, tid);
+      },
+      [&](threadgroup half* tile, uint k0, uint ke) {
+        pf::copy_rows<PF_NK, RKV_PF_SG * 32>(Vh + size_t(k0) * 32, tile, ke - k0, tid);
+      },
+      false, [](uint) { return float4(0.0f); });
 }
 
 // One simdgroup: the cooperative tensor layout (pf::layout_probe).
@@ -76,7 +82,8 @@ kernel void prefill_layout_probe(device int* o [[buffer(0)]], ushort lane [[thre
   pf::layout_probe(o, lane);
 }
 
-// Combines the key partitions of every (query, head) row: one simdgroup per row.
+// Combines the key partitions of every (query, head) row of a launch: one
+// simdgroup per row.
 kernel void prefill_merge(
     device const float*   part [[buffer(0)]],
     device float*         out  [[buffer(1)]],  // [n_tok][n_q][128]
@@ -84,15 +91,21 @@ kernel void prefill_merge(
     uint   row  [[threadgroup_position_in_grid]],
     ushort lane [[thread_index_in_simdgroup]])
 {
-  rkv_merge<false>(part, out, a.n_parts, row, lane);
+  const float4 r = rkv_merge_few(part + size_t(row) * a.n_parts * RKV_PART, a.n_parts, lane);
+  ((device float4*)(out + pf::out_row(a, row / a.launch_q, row % a.launch_q) * RKV_D))[lane] = r;
 }
 
+// One threadgroup of four simdgroups per query head.
 kernel void fp16_attn_merge(
     device const float*   part [[buffer(0)]],
     device float*         out  [[buffer(1)]],  // [Hq][128]
     constant RkvAttnArgs& a    [[buffer(2)]],
     uint   qh   [[threadgroup_position_in_grid]],
+    ushort sg   [[simdgroup_index_in_threadgroup]],
     ushort lane [[thread_index_in_simdgroup]])
 {
-  rkv_merge<false>(part, out, a.parts_total, qh, lane);
+  threadgroup float4 sums[128];
+  threadgroup float tops[4];
+  const float4 r = rkv_merge_many(part + size_t(qh) * a.parts_total * RKV_PART, a.parts_total, sums, tops, sg, lane);
+  if (sg == 0) ((device float4*)(out + size_t(qh) * RKV_D))[lane] = r;
 }

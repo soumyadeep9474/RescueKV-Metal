@@ -2,13 +2,21 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <string>
+
+#include "error.h"
 
 namespace rkv {
 
 int32_t Sampler::argmax(const float* logits, size_t n) {
-  size_t best = 0;
-  for (size_t i = 1; i < n; ++i)
+  size_t best = 0, nan = 0;
+  for (size_t i = 0; i < n; ++i) {
+    nan += std::isnan(logits[i]);
     if (logits[i] > logits[best]) best = i;
+  }
+  if (nan > 0) fatal(std::to_string(nan) + " of " + std::to_string(n) + " logits are NaN");
+  if (n == 0 || !std::isfinite(logits[best])) fatal("the largest logit is not a finite number");
   return static_cast<int32_t>(best);
 }
 
@@ -28,35 +36,68 @@ double Sampler::uniform() {
   return (z >> 11) * 0x1.0p-53;
 }
 
+// The candidates are drawn by falling probability, equal ones by id. With
+// top_k they are all sorted at once. Without it they come in bands of logits,
+// each sorted when it is needed: there are 150,000 tokens, and sampling seldom
+// gets past the first hundred.
 int32_t Sampler::sample(const float* logits, size_t n) {
-  if (c_.temperature <= 0.0f) return argmax(logits, n);
-  buf_.resize(n);
-  for (size_t i = 0; i < n; ++i) buf_[i] = {logits[i] / c_.temperature, static_cast<int32_t>(i)};
-  size_t keep = n;
-  if (c_.top_k > 0 && static_cast<size_t>(c_.top_k) < n) keep = static_cast<size_t>(c_.top_k);
-  std::partial_sort(buf_.begin(), buf_.begin() + keep, buf_.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-  buf_.resize(keep);
-  const double mx = buf_[0].first;
-  double total = 0;
-  std::vector<double> p(keep);
-  for (size_t i = 0; i < keep; ++i) total += p[i] = std::exp(buf_[i].first - mx);
-  if (c_.top_p < 1.0f) {
-    double cum = 0;
-    size_t k = 0;
-    for (; k < keep; ++k) {
-      cum += p[k] / total;
-      if (cum >= c_.top_p) { ++k; break; }
+  const int32_t top = argmax(logits, n);  // also checks the logits
+  // A temperature so small that the scaled logits overflow is greedy.
+  if (c_.temperature <= 0.0f || !std::isfinite(logits[top] / c_.temperature)) return top;
+  const float most = logits[top] / c_.temperature, inf = std::numeric_limits<float>::infinity();
+  const auto weight = [&](float x) { return std::exp(double(x) - most); };  // softmax before the division
+  const auto likelier = [](const auto& a, const auto& b) { return a.first != b.first ? a.first > b.first : a.second < b.second; };
+
+  float width = 8, end = inf;  // the next band: from most - width up to end
+  const auto more = [&] {
+    if (end == -inf) return false;
+    const float begin = width > 64 ? -inf : most - width;
+    const size_t had = buf_.size();
+    for (size_t i = 0; i < n; ++i) {
+      const float x = logits[i] / c_.temperature;
+      if (x >= begin && x < end) buf_.push_back({x, static_cast<int32_t>(i)});
     }
-    keep = std::max<size_t>(1, std::min(k, keep));
-    total = 0;
-    for (size_t i = 0; i < keep; ++i) total += p[i];
+    std::sort(buf_.begin() + had, buf_.end(), likelier);
+    end = begin;
+    width *= 2;
+    return true;
+  };
+  const auto has = [&](size_t i) {
+    while (i >= buf_.size())
+      if (!more()) return false;
+    return true;
+  };
+
+  buf_.clear();
+  double total = 0;
+  if (c_.top_k > 0 && static_cast<size_t>(c_.top_k) < n) {
+    buf_.resize(n);
+    for (size_t i = 0; i < n; ++i) buf_[i] = {logits[i] / c_.temperature, static_cast<int32_t>(i)};
+    std::partial_sort(buf_.begin(), buf_.begin() + c_.top_k, buf_.end(), likelier);
+    buf_.resize(static_cast<size_t>(c_.top_k));
+    end = -inf;
+    for (const auto& [x, id] : buf_) total += weight(x);
+  } else {
+    for (size_t i = 0; i < n; ++i) total += weight(logits[i] / c_.temperature);
+  }
+  if (c_.top_p < 1.0f) {  // the fewest tokens that hold top_p of the probability, and at least one
+    double sum = 0;
+    size_t k = 0;
+    while ((k == 0 || sum < c_.top_p * total) && has(k)) sum += weight(buf_[k++].first);
+    buf_.resize(k);
+    end = -inf;
+    total = sum;
   }
   double r = uniform() * total;
-  for (size_t i = 0; i < keep; ++i) {
-    r -= p[i];
-    if (r <= 0) return buf_[i].second;
+  size_t drawn = 0;
+  for (size_t i = 0; has(i); ++i) {
+    const double w = weight(buf_[i].first);
+    if (w == 0) break;  // rounding left some of r: the last possible token
+    drawn = i;
+    r -= w;
+    if (r <= 0) break;
   }
-  return buf_[keep - 1].second;
+  return buf_[drawn].second;
 }
 
 }  // namespace rkv

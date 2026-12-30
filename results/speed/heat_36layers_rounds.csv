@@ -1,0 +1,93 @@
+# rescuekv_kernels attn, 2026-12-30T00:56:52
+# device Apple M5, engine 049c1ae94b57d1e1
+# conditions at start: power AC Power, low power mode off, thermal state fair, idle sleep blocked and display kept on, macOS Version 27.0 (Build 26A428)
+# 36 layer(s), 32 query heads, 8 KV heads, head dim 128, synthetic activations, the usual decode partitions of each cache
+# pause after filling the caches: 300 s
+# forward: GPU ms of one forward of `chunk` tokens on a cache holding `ctx` tokens (append, attention, the seal when due); seal: the seal alone in its own command buffer (chunk 512: 16 blocks per head; chunk 1: the decode step that completes a block, 1 block per head)
+# median of 10 runs after 2 warm-up rounds, configurations alternating in a rotating order; paired_speedup: FP16 time / this time in the same round, median and 95% block-bootstrap interval
+# decode rows: bytes_read = cache bytes holding tokens; GB/s = bytes_read / median; peak 153 GB/s
+ctx,tokens,what,config,round,order,kept,gpu_ms
+32768,1,forward,fp16,0,0,0,44.314333
+32768,1,forward,k3-v3-rot-l2-5-int8-ctrk,0,1,0,10.145750
+32768,1,forward,k3-v3-rot-l2-5-int8-ctrk@block,0,2,0,17.224875
+32768,1,forward,k3-v3-rot-l2-5-int8-ctrk,1,0,0,10.373083
+32768,1,forward,k3-v3-rot-l2-5-int8-ctrk@block,1,1,0,17.242583
+32768,1,forward,fp16,1,2,0,35.693375
+32768,1,forward,k3-v3-rot-l2-5-int8-ctrk@block,2,0,1,17.162833
+32768,1,forward,fp16,2,1,1,35.916417
+32768,1,forward,k3-v3-rot-l2-5-int8-ctrk,2,2,1,10.004500
+32768,1,forward,fp16,3,0,1,35.733250
+32768,1,forward,k3-v3-rot-l2-5-int8-ctrk,3,1,1,10.036458
+32768,1,forward,k3-v3-rot-l2-5-int8-ctrk@block,3,2,1,17.154250
+32768,1,forward,k3-v3-rot-l2-5-int8-ctrk,4,0,1,10.092875
+32768,1,forward,k3-v3-rot-l2-5-int8-ctrk@block,4,1,1,17.147458
+32768,1,forward,fp16,4,2,1,35.843667
+32768,1,forward,k3-v3-rot-l2-5-int8-ctrk@block,5,0,1,17.150542
+32768,1,forward,fp16,5,1,1,35.678750
+32768,1,forward,k3-v3-rot-l2-5-int8-ctrk,5,2,1,10.086917
+32768,1,forward,fp16,6,0,1,35.717042
+32768,1,forward,k3-v3-rot-l2-5-int8-ctrk,6,1,1,10.057125
+32768,1,forward,k3-v3-rot-l2-5-int8-ctrk@block,6,2,1,17.160000
+32768,1,forward,k3-v3-rot-l2-5-int8-ctrk,7,0,1,10.022500
+32768,1,forward,k3-v3-rot-l2-5-int8-ctrk@block,7,1,1,17.137125
+32768,1,forward,fp16,7,2,1,35.730083
+32768,1,forward,k3-v3-rot-l2-5-int8-ctrk@block,8,0,1,17.179875
+32768,1,forward,fp16,8,1,1,35.681125
+32768,1,forward,k3-v3-rot-l2-5-int8-ctrk,8,2,1,10.077208
+32768,1,forward,fp16,9,0,1,35.919458
+32768,1,forward,k3-v3-rot-l2-5-int8-ctrk,9,1,1,10.029750
+32768,1,forward,k3-v3-rot-l2-5-int8-ctrk@block,9,2,1,17.156792
+32768,1,forward,k3-v3-rot-l2-5-int8-ctrk,10,0,1,10.069458
+32768,1,forward,k3-v3-rot-l2-5-int8-ctrk@block,10,1,1,17.238625
+32768,1,forward,fp16,10,2,1,35.767792
+32768,1,forward,k3-v3-rot-l2-5-int8-ctrk@block,11,0,1,17.153333
+32768,1,forward,fp16,11,1,1,35.830792
+32768,1,forward,k3-v3-rot-l2-5-int8-ctrk,11,2,1,10.074583
+32768,512,seal,k3-v3-rot-l2-5-int8-ctrk,0,0,0,3.609917
+32768,512,seal,k3-v3-rot-l2-5-int8-ctrk@block,0,1,0,3.474333
+32768,512,seal,k3-v3-rot-l2-5-int8-ctrk@block,1,0,0,3.508708
+32768,512,seal,k3-v3-rot-l2-5-int8-ctrk,1,1,0,3.212833
+32768,512,seal,k3-v3-rot-l2-5-int8-ctrk,2,0,1,3.206750
+32768,512,seal,k3-v3-rot-l2-5-int8-ctrk@block,2,1,1,3.231458
+32768,512,seal,k3-v3-rot-l2-5-int8-ctrk@block,3,0,1,3.274000
+32768,512,seal,k3-v3-rot-l2-5-int8-ctrk,3,1,1,3.286958
+32768,512,seal,k3-v3-rot-l2-5-int8-ctrk,4,0,1,3.186333
+32768,512,seal,k3-v3-rot-l2-5-int8-ctrk@block,4,1,1,3.201250
+32768,512,seal,k3-v3-rot-l2-5-int8-ctrk@block,5,0,1,3.392750
+32768,512,seal,k3-v3-rot-l2-5-int8-ctrk,5,1,1,3.176000
+32768,512,seal,k3-v3-rot-l2-5-int8-ctrk,6,0,1,3.125167
+32768,512,seal,k3-v3-rot-l2-5-int8-ctrk@block,6,1,1,3.182167
+32768,512,seal,k3-v3-rot-l2-5-int8-ctrk@block,7,0,1,3.174958
+32768,512,seal,k3-v3-rot-l2-5-int8-ctrk,7,1,1,3.716542
+32768,512,seal,k3-v3-rot-l2-5-int8-ctrk,8,0,1,3.230667
+32768,512,seal,k3-v3-rot-l2-5-int8-ctrk@block,8,1,1,3.211125
+32768,512,seal,k3-v3-rot-l2-5-int8-ctrk@block,9,0,1,3.233542
+32768,512,seal,k3-v3-rot-l2-5-int8-ctrk,9,1,1,3.207458
+32768,512,seal,k3-v3-rot-l2-5-int8-ctrk,10,0,1,3.197167
+32768,512,seal,k3-v3-rot-l2-5-int8-ctrk@block,10,1,1,3.190250
+32768,512,seal,k3-v3-rot-l2-5-int8-ctrk@block,11,0,1,3.222708
+32768,512,seal,k3-v3-rot-l2-5-int8-ctrk,11,1,1,3.196292
+32768,1,seal,k3-v3-rot-l2-5-int8-ctrk,0,0,0,0.740375
+32768,1,seal,k3-v3-rot-l2-5-int8-ctrk@block,0,1,0,0.732708
+32768,1,seal,k3-v3-rot-l2-5-int8-ctrk@block,1,0,0,0.729250
+32768,1,seal,k3-v3-rot-l2-5-int8-ctrk,1,1,0,0.707750
+32768,1,seal,k3-v3-rot-l2-5-int8-ctrk,2,0,1,0.683500
+32768,1,seal,k3-v3-rot-l2-5-int8-ctrk@block,2,1,1,0.688833
+32768,1,seal,k3-v3-rot-l2-5-int8-ctrk@block,3,0,1,0.704125
+32768,1,seal,k3-v3-rot-l2-5-int8-ctrk,3,1,1,0.696125
+32768,1,seal,k3-v3-rot-l2-5-int8-ctrk,4,0,1,0.673250
+32768,1,seal,k3-v3-rot-l2-5-int8-ctrk@block,4,1,1,0.719042
+32768,1,seal,k3-v3-rot-l2-5-int8-ctrk@block,5,0,1,0.612375
+32768,1,seal,k3-v3-rot-l2-5-int8-ctrk,5,1,1,0.665875
+32768,1,seal,k3-v3-rot-l2-5-int8-ctrk,6,0,1,0.690625
+32768,1,seal,k3-v3-rot-l2-5-int8-ctrk@block,6,1,1,0.738083
+32768,1,seal,k3-v3-rot-l2-5-int8-ctrk@block,7,0,1,0.745667
+32768,1,seal,k3-v3-rot-l2-5-int8-ctrk,7,1,1,0.714250
+32768,1,seal,k3-v3-rot-l2-5-int8-ctrk,8,0,1,0.664500
+32768,1,seal,k3-v3-rot-l2-5-int8-ctrk@block,8,1,1,0.686208
+32768,1,seal,k3-v3-rot-l2-5-int8-ctrk@block,9,0,1,0.732917
+32768,1,seal,k3-v3-rot-l2-5-int8-ctrk,9,1,1,0.585292
+32768,1,seal,k3-v3-rot-l2-5-int8-ctrk,10,0,1,0.689500
+32768,1,seal,k3-v3-rot-l2-5-int8-ctrk@block,10,1,1,0.715792
+32768,1,seal,k3-v3-rot-l2-5-int8-ctrk@block,11,0,1,0.717000
+32768,1,seal,k3-v3-rot-l2-5-int8-ctrk,11,1,1,0.704417

@@ -1,45 +1,24 @@
-// Helpers shared by the benchmark and evaluation programs.
+// Helpers shared by the benchmark and evaluation programs that need no Mac:
+// arguments, result files, profile specs and scoring.
 #pragma once
 
 #include <cstdint>
 #include <cstdio>
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
-#include "kv_cache.h"
+#include "cache_config.h"
+#include "parse_num.h"
 
 namespace rkv::bench {
 
 std::string read_file(const std::string& path);
-std::string sha256_hex(const std::string& data);
 std::string now_iso();
+std::string base_name(const std::string& path);  // the file name without its folders
 
-// Conditions of a timing run, for CSV provenance: the power source (pmset),
-// "AC Power" or "Battery Power"; Low Power Mode; the OS thermal state
-// (nominal, fair, serious, critical).
-std::string power_source();
-bool low_power_mode();
-std::string thermal_state();
-std::string run_conditions();  // the three in one line, and what KeepAwake holds
-
-// Holds a user-initiated NSProcessInfo activity while it lives, so macOS does
-// not idle-sleep in the middle of a run. With display = true it also keeps the
-// display on, so the Mac stays fully awake while timing: a Mac that sleeps
-// pauses the run, and in a background wake with the display off (Power Nap)
-// its GPU runs at about half speed.
-class KeepAwake {
- public:
-  KeepAwake(const std::string& reason, bool display);
-  ~KeepAwake();
-  KeepAwake(const KeepAwake&) = delete;
-  KeepAwake& operator=(const KeepAwake&) = delete;
-
- private:
-  NS::Object* activity_ = nullptr;
-};
-
-// Runs fn(i) for i in [0, n) on all CPU cores.
+// Runs fn(i) for i in [0, n) on all CPU cores; rethrows the first exception.
 void parallel_for(size_t n, const std::function<void(size_t)>& fn);
 
 struct RowScore {
@@ -47,21 +26,27 @@ struct RowScore {
   int32_t argmax = 0;
 };
 // Scores rows of logits [rows][V] against targets (target < 0: nll left 0).
+// Fails on a NaN or an infinite largest logit.
 void score_rows(const float* logits, size_t rows, size_t V, const int32_t* targets, RowScore* out);
 
-// Profile specs: "fp16", or dash-separated fields such as k3-v3-rot-l2-2.5:
-// k<bits>[lm], v<bits>[lm] (lm: Lloyd-Max levels, bits 16 keeps the stream),
-// rot | norot, a trigger none | l2 | norm | rand, the rescue budget in
-// percent, optionally int8 (INT8 pool rows) and ctr | ctrk | ctrv (per-head
-// mean subtraction, an experiment outside the spec). Returns false for "fp16".
+// Profile specs: "fp16", for which it returns false, or the name of a
+// RescueKV profile (profile_by_name). 16 bits leave a stream as it is.
 bool parse_profile(const std::string& spec, QuantProfile& out);
+// Fails unless every item is such a spec. For before a results file is made.
+void check_profiles(const std::vector<std::string>& specs);
 
-// A CSV file with '#' comment lines for provenance, then a header row. With
-// append, an existing non-empty file is extended without a new header.
+// Tokens per row of the NAME_units.csv files of `rescuekv_eval ppl`.
+constexpr size_t kUnitTokens = 128;
+
+// A results file: '#' lines for provenance, a header row, then rows. A file is
+// never overwritten. The path must be new, unless `resume` is set: then rows
+// are added to an existing file, but only if it was made with the same key
+// (everything that affects a result, kept in its "# key: " line) and the same
+// header, so two experiments cannot end up in one file.
 class Csv {
  public:
-  Csv(const std::string& path, const std::vector<std::string>& comments, const std::string& header,
-      bool append = false);
+  Csv(const std::string& path, const std::string& key, const std::vector<std::string>& comments,
+      const std::string& header, bool resume = false);
   ~Csv();
   Csv(const Csv&) = delete;
   Csv& operator=(const Csv&) = delete;
@@ -69,15 +54,20 @@ class Csv {
 
  private:
   FILE* f_ = nullptr;
+  std::string path_;
 };
+// The rows of such a file, split at commas (no field holds one). Empty if the
+// file does not exist; fails on a row whose length differs from the header's.
+std::vector<std::vector<std::string>> read_rows(const std::string& path);
 
-// Arguments as --name value pairs and bare --flags.
+// Arguments as --name value pairs and bare --flags. Each may be given once.
 class ArgList {
  public:
   ArgList(int argc, char** argv, int first);
   std::string str(const std::string& name, const std::string& def) const;
-  long num(const std::string& name, long def) const;
-  double real(const std::string& name, double def) const;
+  std::string need(const std::string& name) const;  // fails if absent or empty
+  long num(const std::string& name, long def, long lo, long hi) const;
+  std::vector<uint32_t> nums(const std::string& name, const std::string& def, uint32_t lo, uint32_t hi) const;
   bool flag(const std::string& name) const;
   void check_used() const;  // fails on an argument nobody asked for
 

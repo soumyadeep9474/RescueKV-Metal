@@ -1,0 +1,39 @@
+fp16                                32768 tokens, chunk    1: 0 of 1000 runs differ
+k3-v3-rot-l2-5-int8-ctrk            32768 tokens, chunk    1: 0 of 1000 runs differ
+k3-v3-rot-l2-5-int8-ctrk@block      32768 tokens, chunk    1: 0 of 1000 runs differ
+k3-v3-rot-l2-5-int8-ctrk@tok        32768 tokens, chunk    1: 0 of 1000 runs differ
+k3-v3-rot-l2-2.5-ctrk               32768 tokens, chunk    1: 0 of 1000 runs differ
+k4-v4-rot-l2-10-int8-ctrk           32768 tokens, chunk    1: 0 of 1000 runs differ
+k3lm-v3lm-rot-l2-5-int8-ctrk        32768 tokens, chunk    1: 0 of 1000 runs differ
+2026-12-30 02:33:35.133 rescuekv_kernels[35798:10298716] Metal API Validation Enabled
+2026-12-30 02:33:35.133 rescuekv_kernels[35798:10298716] Metal GPU Validation Enabled
+fp16                                 8192 tokens, chunk    1: 0 of 200 runs differ
+fp16                                 8192 tokens, chunk  100: 0 of 200 runs differ
+k3-v3-rot-l2-5-int8-ctrk             8192 tokens, chunk    1: 0 of 200 runs differ
+k3-v3-rot-l2-5-int8-ctrk             8192 tokens, chunk  100: 0 of 200 runs differ
+k3-v3-rot-l2-5-int8-ctrk@block       8192 tokens, chunk    1: 2 of 200 runs differ
+k3-v3-rot-l2-5-int8-ctrk@block       8192 tokens, chunk  100: 0 of 200 runs differ
+k3-v3-rot-l2-5-int8-ctrk@tok         8192 tokens, chunk    1: 0 of 200 runs differ
+k3-v3-rot-l2-5-int8-ctrk@tok         8192 tokens, chunk  100: 0 of 200 runs differ
+k3-v3-rot-l2-2.5-ctrk                8192 tokens, chunk    1: 0 of 200 runs differ
+k3-v3-rot-l2-2.5-ctrk                8192 tokens, chunk  100: 4 of 200 runs differ
+k4-v4-rot-l2-10-int8-ctrk            8192 tokens, chunk    1: 13 of 200 runs differ
+k4-v4-rot-l2-10-int8-ctrk            8192 tokens, chunk  100: 0 of 200 runs differ
+k3lm-v3lm-rot-l2-5-int8-ctrk         8192 tokens, chunk    1: 0 of 200 runs differ
+k3lm-v3lm-rot-l2-5-int8-ctrk         8192 tokens, chunk  100: 0 of 200 runs differ
+2026-12-30 02:33:54.369 rescuekv_kernels[35803:10298882] Metal API Validation Enabled
+2026-12-30 02:33:54.369 rescuekv_kernels[35803:10298882] Metal GPU Validation Enabled
+fp16                                 8192 tokens, chunk    1: 0 of 200 runs differ
+fp16                                 8192 tokens, chunk  100: 0 of 200 runs differ
+k3-v3-rot-l2-5-int8-ctrk             8192 tokens, chunk    1: 0 of 200 runs differ
+k3-v3-rot-l2-5-int8-ctrk             8192 tokens, chunk  100: 0 of 200 runs differ
+k3-v3-rot-l2-5-int8-ctrk@block       8192 tokens, chunk    1: 0 of 200 runs differ
+k3-v3-rot-l2-5-int8-ctrk@block       8192 tokens, chunk  100: 0 of 200 runs differ
+k3-v3-rot-l2-5-int8-ctrk@tok         8192 tokens, chunk    1: 0 of 200 runs differ
+k3-v3-rot-l2-5-int8-ctrk@tok         8192 tokens, chunk  100: 0 of 200 runs differ
+k3-v3-rot-l2-2.5-ctrk                8192 tokens, chunk    1: 0 of 200 runs differ
+k3-v3-rot-l2-2.5-ctrk                8192 tokens, chunk  100: 0 of 200 runs differ
+k4-v4-rot-l2-10-int8-ctrk            8192 tokens, chunk    1: 0 of 200 runs differ
+k4-v4-rot-l2-10-int8-ctrk            8192 tokens, chunk  100: 0 of 200 runs differ
+k3lm-v3lm-rot-l2-5-int8-ctrk         8192 tokens, chunk    1: 0 of 200 runs differ
+k3lm-v3lm-rot-l2-5-int8-ctrk         8192 tokens, chunk  100: 0 of 200 runs differ

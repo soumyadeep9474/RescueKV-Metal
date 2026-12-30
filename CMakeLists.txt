@@ -9,6 +9,76 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 add_compile_options(-Wall -Wextra -Wpedantic)
+# Test output and binaries name source files from the repository's root, not
+# by the folder it was cloned into.
+add_compile_options(-ffile-prefix-map=${CMAKE_SOURCE_DIR}/=)
+
+# Everything that needs no GPU (the GGUF parser, tokenizer, sampler, rescue
+# policy, command line and CPU reference) builds and is tested on any machine
+# with a C++20 compiler. Without a Mac, or with this option, nothing else is built.
+if(APPLE)
+  option(RESCUEKV_PORTABLE "Build only the parts that need no Metal, and their tests" OFF)
+else()
+  set(RESCUEKV_PORTABLE ON)
+endif()
+option(RESCUEKV_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+if(RESCUEKV_SANITIZE)
+  add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -g)
+  add_link_options(-fsanitize=address,undefined)
+endif()
+
+# ---- Portable part: no Metal, no Apple framework --------------------------------------
+add_library(rescuekv_portable STATIC
+  src/cache_config.cpp
+  src/cache_file.cpp
+  src/chat.cpp
+  src/gguf.cpp
+  src/key_balance.cpp
+  src/nfc.cpp
+  src/options.cpp
+  src/planes.cpp
+  src/qwen3_config.cpp
+  src/rope_mean.cpp
+  src/sampler.cpp
+  src/tokenizer.cpp
+  src/ref/cache_ref.cpp
+  src/ref/mean_ref.cpp
+  src/ref/model_ref.cpp
+  src/ref/quant_ref.cpp)
+target_include_directories(rescuekv_portable PUBLIC ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/shaders)
+
+# Result files, arguments, scoring and statistics of the benchmark programs.
+add_library(rescuekv_benchutil STATIC
+  bench/bench_util.cpp
+  bench/lab_profile.cpp
+  bench/questions.cpp
+  bench/stats.cpp)
+target_link_libraries(rescuekv_benchutil PUBLIC rescuekv_portable)
+target_include_directories(rescuekv_benchutil PUBLIC ${CMAKE_SOURCE_DIR}/bench)
+
+set(PORTABLE_TESTS
+  tests/runner.cpp
+  tests/fuzz.cpp
+  tests/test_ref.cpp
+  tests/test_balance.cpp
+  tests/test_rope_mean.cpp
+  tests/test_gguf.cpp
+  tests/test_tokenizer.cpp
+  tests/test_policy.cpp
+  tests/test_options.cpp
+  tests/test_cache_file.cpp
+  tests/test_bench.cpp
+  tests/test_lab_profile.cpp
+  tests/test_planes.cpp
+  tests/test_questions.cpp
+  tests/test_stats.cpp)
+add_executable(rescuekv_portable_tests ${PORTABLE_TESTS})
+target_link_libraries(rescuekv_portable_tests PRIVATE rescuekv_benchutil)
+
+if(RESCUEKV_PORTABLE)
+  message(STATUS "Portable build: no engine, no GPU tests")
+  return()
+endif()
 
 # ---- metal-cpp (header only; used in place) -------------------------------------
 set(METAL_CPP_DIR "" CACHE PATH "Directory that contains Metal/Metal.hpp")
@@ -62,49 +132,45 @@ add_custom_command(
   VERBATIM)
 add_custom_target(shaders ALL DEPENDS ${METALLIB})
 
-# ---- CPU reference -------------------------------------------------------------------
-add_library(rescuekv_ref STATIC
-  src/ref/quant_ref.cpp
-  src/ref/cache_ref.cpp)
-target_include_directories(rescuekv_ref PUBLIC ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/shaders)
-
 # ---- Engine --------------------------------------------------------------------------
 add_library(rescuekv_core STATIC
   src/device.cpp
   src/allocator.cpp
-  src/gguf.cpp
-  src/tokenizer.cpp
+  src/weights.cpp
   src/kv_cache.cpp
-  src/qwen3.cpp
-  src/sampler.cpp)
-target_include_directories(rescuekv_core PUBLIC ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/shaders)
+  src/saved_cache.cpp
+  src/speculative.cpp
+  src/qwen3.cpp)
 target_include_directories(rescuekv_core SYSTEM PUBLIC ${METAL_CPP_DIR})
 target_compile_definitions(rescuekv_core PUBLIC RESCUEKV_METALLIB="${METALLIB}")
-target_link_libraries(rescuekv_core PUBLIC rescuekv_ref
+target_link_libraries(rescuekv_core PUBLIC rescuekv_portable
   "-framework Metal" "-framework Foundation" "-framework QuartzCore")
 add_dependencies(rescuekv_core shaders)
 
 add_executable(rescuekv src/main.cpp)
 target_link_libraries(rescuekv PRIVATE rescuekv_core)
 
-# ---- Tests ---------------------------------------------------------------------------
+# ---- Tests: the portable ones and the GPU ones ----------------------------------------
 add_executable(rescuekv_tests
-  tests/runner.cpp
+  ${PORTABLE_TESTS}
   tests/ollama.cpp
-  src/ref/model_ref.cpp
-  tests/test_ref.cpp
   tests/test_metal_base.cpp
   tests/test_model.cpp
   tests/test_ollama.cpp
   tests/test_probe.cpp
   tests/test_append_seal.cpp
-  tests/test_attn.cpp)
-target_link_libraries(rescuekv_tests PRIVATE rescuekv_core)
+  tests/test_attn.cpp
+  tests/test_cache.cpp
+  tests/test_cache_ops.cpp
+  tests/test_saved_cache.cpp
+  tests/test_speculative.cpp
+  tests/test_lab_cache.cpp
+  tests/test_machine.cpp)
 
 # ---- Benchmarks and evaluation ----------------------------------------------------------
-add_library(rescuekv_bench STATIC bench/bench_util.cpp)
-target_link_libraries(rescuekv_bench PUBLIC rescuekv_core)
-target_include_directories(rescuekv_bench PUBLIC ${CMAKE_SOURCE_DIR}/bench)
+add_library(rescuekv_bench STATIC bench/gpu_meter.cpp bench/lab_cache.cpp bench/machine.cpp)
+target_link_libraries(rescuekv_bench PUBLIC rescuekv_core rescuekv_benchutil "-framework IOKit" "-framework CoreFoundation")
+target_link_libraries(rescuekv_tests PRIVATE rescuekv_bench)
 
 add_executable(rescuekv_probe bench/probe.cpp)
 target_link_libraries(rescuekv_probe PRIVATE rescuekv_bench)
@@ -112,5 +178,5 @@ target_link_libraries(rescuekv_probe PRIVATE rescuekv_bench)
 add_executable(rescuekv_kernels bench/kernels.cpp)
 target_link_libraries(rescuekv_kernels PRIVATE rescuekv_bench)
 
-add_executable(rescuekv_eval bench/eval.cpp)
+add_executable(rescuekv_eval bench/eval.cpp bench/evaluation.cpp bench/suite.cpp bench/compare.cpp)
 target_link_libraries(rescuekv_eval PRIVATE rescuekv_bench)

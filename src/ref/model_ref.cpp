@@ -6,6 +6,7 @@
 #include <thread>
 
 #include "../gguf.h"
+#include "../qwen3_config.h"
 #include "quant_ref.h"
 
 namespace rkv::ref {
@@ -126,15 +127,16 @@ void matvec(const GgufFile& f, const GgufTensor& w, const float* x, float* y) {
 }
 
 Qwen3Ref::Qwen3Ref(const GgufFile& file) : f(file) {
-  n_layer = static_cast<uint32_t>(f.u64("qwen3.block_count"));
-  n_embd = static_cast<uint32_t>(f.u64("qwen3.embedding_length"));
-  n_head = static_cast<uint32_t>(f.u64("qwen3.attention.head_count"));
-  n_kv = static_cast<uint32_t>(f.u64("qwen3.attention.head_count_kv"));
-  head_dim = static_cast<uint32_t>(f.u64("qwen3.attention.key_length"));
-  n_ff = static_cast<uint32_t>(f.u64("qwen3.feed_forward_length"));
-  n_vocab = static_cast<uint32_t>(f.need("token_embd.weight").ne[1]);
-  eps = static_cast<float>(f.f64("qwen3.attention.layer_norm_rms_epsilon"));
-  inv_freq = rope_inv_freq(f.f64("qwen3.rope.freq_base"));
+  const Qwen3Config c = read_qwen3_config(f);
+  n_layer = c.n_layer;
+  n_embd = c.n_embd;
+  n_head = c.n_head;
+  n_kv = c.n_kv;
+  head_dim = c.head_dim;
+  n_ff = c.n_ff;
+  n_vocab = c.n_vocab;
+  eps = c.eps;
+  inv_freq = rope_inv_freq(c.rope_base);
 }
 
 std::vector<float> Qwen3Ref::forward(const std::vector<int32_t>& tokens) {

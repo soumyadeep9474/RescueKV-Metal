@@ -1,0 +1,249 @@
+# Prototype kernels for Y = X W^T with 512 tokens, 2026-12-29, Apple M5, macOS 27.0, matrices of layer 0 of Qwen3-4B-Instruct-2507 (Q4_K_M).
+# GPU ms per product, median of interleaved runs; difference from the engine's kernel of that day.
+# engine: the kernel of commit 110e23c. unpack ... only: turning the weights (W) or the activations (X) into half. product only: both already in half in device memory.
+# fused RxC/S: one product at a time per simdgroup, S simdgroups per threadgroup, X converted on the way. shared RxC kK, S sg: S simdgroups share one threadgroup tile of
+# C output rows by K input columns; each multiplies R tokens with it, from activations already in half. all: the whole matrix unpacked first, in parts of the given size.
+# The engine's kernel since D25 (DECISIONS.md): shared 64x32 k256 with 4 simdgroups from 128 tokens on, shared 32x32 k128 for fewer, with 4 simdgroups above 64 tokens and 2 below.
+attn_q       Q4_K  engine                           1.8622 ms    5.77 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  unpack W only                    0.2060 ms   52.13 TFLOPS
+attn_q       Q4_K  unpack X only                    0.0338 ms  318.08 TFLOPS
+attn_q       Q4_K  product only 64x64, 2 simdgroups   0.7499 ms   14.32 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  fused 128x64/4 k128 (with X)     0.9597 ms   11.19 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  fused 256x64/8 k128 (with X)     0.9582 ms   11.21 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  fused 64x32/1 k128 (with X)      0.9744 ms   11.02 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  fused 64x64/4 k128 (with X)      1.0354 ms   10.37 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  fused 128x32/2 k128 (with X)     0.9293 ms   11.55 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 64x32 k64, 1 sg           0.9933 ms   10.81 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 64x32 k64, 2 sg           0.8976 ms   11.96 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 64x32 k64, 4 sg           0.9245 ms   11.61 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 64x32 k64, 8 sg           1.0113 ms   10.62 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 64x32 k128, 1 sg          0.9785 ms   10.97 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 64x32 k128, 2 sg          0.8840 ms   12.15 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 64x32 k128, 4 sg          0.8862 ms   12.12 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 64x32 k128, 8 sg          0.9156 ms   11.73 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 64x32 k256, 1 sg          1.3434 ms    7.99 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 64x32 k256, 2 sg          0.9024 ms   11.90 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 64x32 k256, 4 sg          0.8625 ms   12.45 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 64x32 k256, 8 sg          0.8744 ms   12.28 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 32x64 k64, 1 sg           1.1899 ms    9.02 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 32x64 k64, 2 sg           0.9506 ms   11.29 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 32x64 k64, 4 sg           0.9011 ms   11.92 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 32x64 k64, 8 sg           0.9050 ms   11.87 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 32x64 k128, 1 sg          1.7945 ms    5.98 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 32x64 k128, 2 sg          0.9921 ms   10.82 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 32x64 k128, 4 sg          0.9171 ms   11.71 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 32x64 k128, 8 sg          0.8937 ms   12.01 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 32x32 k128, 1 sg          1.2394 ms    8.66 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 32x32 k128, 2 sg          0.9750 ms   11.01 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 32x32 k128, 4 sg          0.9412 ms   11.41 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 32x32 k128, 8 sg          0.9120 ms   11.77 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 64x64 k128, 1 sg          1.9601 ms    5.48 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 64x64 k128, 2 sg          2.2710 ms    4.73 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 64x64 k128, 4 sg          1.6678 ms    6.44 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 64x64 k128, 8 sg          1.3561 ms    7.92 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 128x32 k128, 1 sg         2.9314 ms    3.66 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 128x32 k128, 2 sg         2.5001 ms    4.29 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 128x32 k128, 4 sg         2.0822 ms    5.16 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 128x32 k128, 8 sg         1.5095 ms    7.11 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 32x128 k64, 1 sg          2.8710 ms    3.74 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 32x128 k64, 2 sg          2.9822 ms    3.60 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 32x128 k64, 4 sg          2.2170 ms    4.84 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  shared 32x128 k64, 8 sg          1.8181 ms    5.91 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  all 64x64/2, 8 MB: 1536 rows     0.9833 ms   10.92 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  all 64x64/2, 12 MB: 2304 rows    0.9723 ms   11.04 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+attn_q       Q4_K  all 64x64/2, 64 MB: 4096 rows    0.9954 ms   10.79 TFLOPS  rel diff 0.00e+00, ref rms 0.681
+
+attn_k       Q4_K  engine                           0.5394 ms    4.98 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  unpack W only                    0.0320 ms   84.00 TFLOPS
+attn_k       Q4_K  unpack X only                    0.0334 ms   80.35 TFLOPS
+attn_k       Q4_K  product only 64x64, 2 simdgroups   0.1955 ms   13.73 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  fused 128x64/4 k128 (with X)     0.2930 ms    9.16 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  fused 256x64/8 k128 (with X)     0.3111 ms    8.63 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  fused 64x32/1 k128 (with X)      0.2686 ms   10.00 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  fused 64x64/4 k128 (with X)      0.3062 ms    8.77 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  fused 128x32/2 k128 (with X)     0.2743 ms    9.79 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 64x32 k64, 1 sg           0.2944 ms    9.12 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 64x32 k64, 2 sg           0.2632 ms   10.20 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 64x32 k64, 4 sg           0.2819 ms    9.52 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 64x32 k64, 8 sg           0.3141 ms    8.55 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 64x32 k128, 1 sg          0.2703 ms    9.93 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 64x32 k128, 2 sg          0.2592 ms   10.36 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 64x32 k128, 4 sg          0.2670 ms   10.05 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 64x32 k128, 8 sg          0.2949 ms    9.10 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 64x32 k256, 1 sg          0.3715 ms    7.23 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 64x32 k256, 2 sg          0.2477 ms   10.84 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 64x32 k256, 4 sg          0.2619 ms   10.25 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 64x32 k256, 8 sg          0.2828 ms    9.49 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 32x64 k64, 1 sg           0.3200 ms    8.39 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 32x64 k64, 2 sg           0.2943 ms    9.12 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 32x64 k64, 4 sg           0.2793 ms    9.61 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 32x64 k64, 8 sg           0.3115 ms    8.62 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 32x64 k128, 1 sg          0.4882 ms    5.50 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 32x64 k128, 2 sg          0.2762 ms    9.72 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 32x64 k128, 4 sg          0.2785 ms    9.64 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 32x64 k128, 8 sg          0.2981 ms    9.00 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 32x32 k128, 1 sg          0.3365 ms    7.98 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 32x32 k128, 2 sg          0.2733 ms    9.82 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 32x32 k128, 4 sg          0.2661 ms   10.09 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 32x32 k128, 8 sg          0.2731 ms    9.83 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 64x64 k128, 1 sg          0.5095 ms    5.27 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 64x64 k128, 2 sg          0.6161 ms    4.36 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 64x64 k128, 4 sg          0.4999 ms    5.37 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 64x64 k128, 8 sg          0.4022 ms    6.67 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 128x32 k128, 1 sg         0.7472 ms    3.59 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 128x32 k128, 2 sg         0.6023 ms    4.46 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 128x32 k128, 4 sg         0.6267 ms    4.28 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 128x32 k128, 8 sg         0.4667 ms    5.75 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 32x128 k64, 1 sg          0.7117 ms    3.77 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 32x128 k64, 2 sg          0.8227 ms    3.26 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 32x128 k64, 4 sg          0.6869 ms    3.91 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  shared 32x128 k64, 8 sg          0.5428 ms    4.95 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+attn_k       Q4_K  all 64x64/2, 8 MB: 1024 rows     0.2658 ms   10.10 TFLOPS  rel diff 0.00e+00, ref rms 0.726
+
+attn_output  Q4_K  engine                           1.9035 ms    5.64 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  unpack W only                    0.1670 ms   64.28 TFLOPS
+attn_output  Q4_K  unpack X only                    0.0535 ms  200.75 TFLOPS
+attn_output  Q4_K  product only 64x64, 2 simdgroups   0.7314 ms   14.68 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  fused 128x64/4 k128 (with X)     0.9731 ms   11.03 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  fused 256x64/8 k128 (with X)     0.9459 ms   11.35 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  fused 64x32/1 k128 (with X)      1.0076 ms   10.66 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  fused 64x64/4 k128 (with X)      1.0715 ms   10.02 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  fused 128x32/2 k128 (with X)     1.0172 ms   10.56 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 64x32 k64, 1 sg           1.0868 ms    9.88 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 64x32 k64, 2 sg           0.9007 ms   11.92 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 64x32 k64, 4 sg           0.9142 ms   11.74 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 64x32 k64, 8 sg           0.9883 ms   10.86 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 64x32 k128, 1 sg          1.0125 ms   10.60 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 64x32 k128, 2 sg          0.9496 ms   11.31 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 64x32 k128, 4 sg          0.8787 ms   12.22 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 64x32 k128, 8 sg          0.9153 ms   11.73 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 64x32 k256, 1 sg          1.3940 ms    7.70 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 64x32 k256, 2 sg          0.9289 ms   11.56 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 64x32 k256, 4 sg          0.8618 ms   12.46 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 64x32 k256, 8 sg          0.8870 ms   12.10 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 32x64 k64, 1 sg           1.2186 ms    8.81 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 32x64 k64, 2 sg           1.0005 ms   10.73 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 32x64 k64, 4 sg           0.9192 ms   11.68 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 32x64 k64, 8 sg           0.9220 ms   11.65 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 32x64 k128, 1 sg          1.8705 ms    5.74 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 32x64 k128, 2 sg          1.0233 ms   10.49 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 32x64 k128, 4 sg          0.9369 ms   11.46 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 32x64 k128, 8 sg          0.9045 ms   11.87 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 32x32 k128, 1 sg          1.2980 ms    8.27 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 32x32 k128, 2 sg          1.1748 ms    9.14 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 32x32 k128, 4 sg          1.1439 ms    9.39 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 32x32 k128, 8 sg          1.1033 ms    9.73 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 64x64 k128, 1 sg          2.0466 ms    5.25 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 64x64 k128, 2 sg          2.3893 ms    4.49 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 64x64 k128, 4 sg          1.6698 ms    6.43 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 64x64 k128, 8 sg          1.3109 ms    8.19 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 128x32 k128, 1 sg         2.9895 ms    3.59 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 128x32 k128, 2 sg         2.5470 ms    4.22 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 128x32 k128, 4 sg         2.1251 ms    5.05 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 128x32 k128, 8 sg         1.5369 ms    6.99 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 32x128 k64, 1 sg          2.8993 ms    3.70 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 32x128 k64, 2 sg          3.1984 ms    3.36 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 32x128 k64, 4 sg          2.2391 ms    4.80 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  shared 32x128 k64, 8 sg          1.7650 ms    6.08 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  all 64x64/2, 8 MB: 896 rows      1.0639 ms   10.09 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  all 64x64/2, 12 MB: 1408 rows    1.0596 ms   10.13 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+attn_output  Q4_K  all 64x64/2, 64 MB: 2560 rows    1.0198 ms   10.53 TFLOPS  rel diff 0.00e+00, ref rms 0.781
+
+ffn_gate     Q4_K  engine                           4.5608 ms    5.59 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  unpack W only                    0.5104 ms   49.97 TFLOPS
+ffn_gate     Q4_K  unpack X only                    0.0334 ms  763.29 TFLOPS
+ffn_gate     Q4_K  product only 64x64, 2 simdgroups   1.8035 ms   14.14 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  fused 128x64/4 k128 (with X)     2.1515 ms   11.85 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  fused 256x64/8 k128 (with X)     2.1417 ms   11.91 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  fused 64x32/1 k128 (with X)      2.1774 ms   11.71 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  fused 64x64/4 k128 (with X)      2.3423 ms   10.89 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  fused 128x32/2 k128 (with X)     2.0777 ms   12.27 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 64x32 k64, 1 sg           2.2226 ms   11.47 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 64x32 k64, 2 sg           2.0032 ms   12.73 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 64x32 k64, 4 sg           2.0515 ms   12.43 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 64x32 k64, 8 sg           2.2492 ms   11.34 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 64x32 k128, 1 sg          2.1899 ms   11.64 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 64x32 k128, 2 sg          1.9733 ms   12.92 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 64x32 k128, 4 sg          1.9574 ms   13.03 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 64x32 k128, 8 sg          2.0572 ms   12.40 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 64x32 k256, 1 sg          3.0663 ms    8.32 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 64x32 k256, 2 sg          1.9937 ms   12.79 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 64x32 k256, 4 sg          1.9078 ms   13.37 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 64x32 k256, 8 sg          1.9755 ms   12.91 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 32x64 k64, 1 sg           2.6704 ms    9.55 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 32x64 k64, 2 sg           2.1033 ms   12.12 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 32x64 k64, 4 sg           1.9626 ms   12.99 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 32x64 k64, 8 sg           2.0364 ms   12.52 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 32x64 k128, 1 sg          4.1270 ms    6.18 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 32x64 k128, 2 sg          2.2254 ms   11.46 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 32x64 k128, 4 sg          2.0355 ms   12.53 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 32x64 k128, 8 sg          2.0204 ms   12.62 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 32x32 k128, 1 sg          2.8538 ms    8.94 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 32x32 k128, 2 sg          2.2104 ms   11.54 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 32x32 k128, 4 sg          2.1148 ms   12.06 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 32x32 k128, 8 sg          2.0356 ms   12.53 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 64x64 k128, 1 sg          4.3636 ms    5.84 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 64x64 k128, 2 sg          5.0294 ms    5.07 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 64x64 k128, 4 sg          3.6542 ms    6.98 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 64x64 k128, 8 sg          2.9349 ms    8.69 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 128x32 k128, 1 sg         6.9370 ms    3.68 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 128x32 k128, 2 sg         5.8652 ms    4.35 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 128x32 k128, 4 sg         4.7620 ms    5.36 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 128x32 k128, 8 sg         3.3986 ms    7.50 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 32x128 k64, 1 sg          6.4478 ms    3.96 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 32x128 k64, 2 sg          6.8154 ms    3.74 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 32x128 k64, 4 sg          5.0145 ms    5.09 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  shared 32x128 k64, 8 sg          3.9991 ms    6.38 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  all 64x64/2, 8 MB: 1536 rows     2.2613 ms   11.28 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  all 64x64/2, 12 MB: 2304 rows    2.2014 ms   11.58 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+ffn_gate     Q4_K  all 64x64/2, 64 MB: 9728 rows    2.3487 ms   10.86 TFLOPS  rel diff 0.00e+00, ref rms 0.678
+
+ffn_down     Q6_K  engine                           5.1963 ms    4.91 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  unpack W only                    0.5491 ms   46.44 TFLOPS
+ffn_down     Q6_K  unpack X only                    0.2313 ms  110.26 TFLOPS
+ffn_down     Q6_K  product only 64x64, 2 simdgroups   1.7323 ms   14.72 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  fused 128x64/4 k128 (with X)     2.4461 ms   10.43 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  fused 256x64/8 k128 (with X)     2.3279 ms   10.95 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  fused 64x32/1 k128 (with X)      2.6358 ms    9.68 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  fused 64x64/4 k128 (with X)      2.9516 ms    8.64 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  fused 128x32/2 k128 (with X)     2.6025 ms    9.80 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 64x32 k64, 1 sg           3.2747 ms    7.79 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 64x32 k64, 2 sg           2.3833 ms   10.70 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 64x32 k64, 4 sg           2.3304 ms   10.94 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 64x32 k64, 8 sg           2.4436 ms   10.44 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 64x32 k128, 1 sg          2.6388 ms    9.66 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 64x32 k128, 2 sg          2.3971 ms   10.64 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 64x32 k128, 4 sg          2.1720 ms   11.74 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 64x32 k128, 8 sg          2.2662 ms   11.25 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 64x32 k256, 1 sg          3.6738 ms    6.94 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 64x32 k256, 2 sg          2.3018 ms   11.08 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 64x32 k256, 4 sg          2.1204 ms   12.03 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 64x32 k256, 8 sg          2.1576 ms   11.82 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 32x64 k64, 1 sg           3.5840 ms    7.12 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 32x64 k64, 2 sg           2.8989 ms    8.80 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 32x64 k64, 4 sg           2.4783 ms   10.29 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 32x64 k64, 8 sg           2.4011 ms   10.62 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 32x64 k128, 1 sg          5.0710 ms    5.03 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 32x64 k128, 2 sg          2.6650 ms    9.57 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 32x64 k128, 4 sg          2.3699 ms   10.76 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 32x64 k128, 8 sg          2.2665 ms   11.25 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 32x32 k128, 1 sg          3.5373 ms    7.21 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 32x32 k128, 2 sg          3.5848 ms    7.11 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 32x32 k128, 4 sg          3.0991 ms    8.23 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 32x32 k128, 8 sg          2.9362 ms    8.69 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 64x64 k128, 1 sg          4.8503 ms    5.26 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 64x64 k128, 2 sg          5.0754 ms    5.02 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 64x64 k128, 4 sg          3.7250 ms    6.85 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 64x64 k128, 8 sg          3.0837 ms    8.27 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 128x32 k128, 1 sg         7.2738 ms    3.51 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 128x32 k128, 2 sg         6.2410 ms    4.09 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 128x32 k128, 4 sg         5.1227 ms    4.98 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 128x32 k128, 8 sg         3.4920 ms    7.30 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 32x128 k64, 1 sg          7.8333 ms    3.26 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 32x128 k64, 2 sg          7.7145 ms    3.31 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 32x128 k64, 4 sg          5.7274 ms    4.45 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  shared 32x128 k64, 8 sg          4.4284 ms    5.76 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  all 64x64/2, 8 MB: 384 rows      2.5655 ms    9.94 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  all 64x64/2, 12 MB: 512 rows     2.4815 ms   10.28 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+ffn_down     Q6_K  all 64x64/2, 64 MB: 2560 rows    2.5221 ms   10.11 TFLOPS  rel diff 0.00e+00, ref rms 1.300
+

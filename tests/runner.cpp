@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <cstring>
+#include <exception>
 
 namespace rkv::test {
 
@@ -22,6 +23,7 @@ void Context::note(const std::string& text) { std::printf("    %s\n", text.c_str
 }  // namespace rkv::test
 
 // usage: rescuekv_tests [--list] [group | group.name]...
+// A name that matches no test is an error, so a typo cannot look like a pass.
 int main(int argc, char** argv) {
   using namespace rkv::test;
   std::vector<std::string> filters;
@@ -31,6 +33,14 @@ int main(int argc, char** argv) {
       return 0;
     }
     filters.push_back(argv[i]);
+  }
+  for (auto& f : filters) {
+    bool known = false;
+    for (auto& c : registry()) known |= f == c.group || f == c.group + "." + c.name;
+    if (!known) {
+      std::fprintf(stderr, "no test or group is called %s (--list shows them)\n", f.c_str());
+      return 2;
+    }
   }
   int run = 0, failed = 0;
   for (auto& c : registry()) {
@@ -42,7 +52,11 @@ int main(int argc, char** argv) {
     std::fflush(stdout);
     Context ctx;
     auto t0 = std::chrono::steady_clock::now();
-    c.fn(ctx);
+    try {
+      c.fn(ctx);
+    } catch (const std::exception& e) {
+      ctx.fail(c.group.c_str(), 0, std::string("unexpected exception: ") + e.what());
+    }
     double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     ++run;
     if (ctx.failures) ++failed;

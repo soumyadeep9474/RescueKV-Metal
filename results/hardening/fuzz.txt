@@ -1,0 +1,97 @@
+# The fuzz group of rescuekv_portable_tests, built with AddressSanitizer and UndefinedBehaviorSanitizer, in 8 processes with different seeds. Apple M5 MacBook Air, macOS 27.0, 2026-12-29
+== shard 1 of 8
+[ RUN  ] fuzz.gguf
+    cases                                        125000
+    accepted files                               12597
+      with a valid model                         4940
+      with a valid vocabulary                    10702
+[  OK  ] fuzz.gguf (28849 ms)
+[ RUN  ] fuzz.tokenizer
+    cases                                        125000
+    bytes tokenized                              7.77057e+06
+[  OK  ] fuzz.tokenizer (23098 ms)
+2 tests, 0 failed
+== shard 2 of 8
+[ RUN  ] fuzz.gguf
+    cases                                        125000
+    accepted files                               12497
+      with a valid model                         4915
+      with a valid vocabulary                    10610
+[  OK  ] fuzz.gguf (28714 ms)
+[ RUN  ] fuzz.tokenizer
+    cases                                        125000
+    bytes tokenized                              7.79761e+06
+[  OK  ] fuzz.tokenizer (23198 ms)
+2 tests, 0 failed
+== shard 3 of 8
+[ RUN  ] fuzz.gguf
+    cases                                        125000
+    accepted files                               12429
+      with a valid model                         4731
+      with a valid vocabulary                    10583
+[  OK  ] fuzz.gguf (28458 ms)
+[ RUN  ] fuzz.tokenizer
+    cases                                        125000
+    bytes tokenized                              7.79731e+06
+[  OK  ] fuzz.tokenizer (23363 ms)
+2 tests, 0 failed
+== shard 4 of 8
+[ RUN  ] fuzz.gguf
+    cases                                        125000
+    accepted files                               12471
+      with a valid model                         4785
+      with a valid vocabulary                    10573
+[  OK  ] fuzz.gguf (28573 ms)
+[ RUN  ] fuzz.tokenizer
+    cases                                        125000
+    bytes tokenized                              7.79192e+06
+[  OK  ] fuzz.tokenizer (23248 ms)
+2 tests, 0 failed
+== shard 5 of 8
+[ RUN  ] fuzz.gguf
+    cases                                        125000
+    accepted files                               12370
+      with a valid model                         4785
+      with a valid vocabulary                    10553
+[  OK  ] fuzz.gguf (28526 ms)
+[ RUN  ] fuzz.tokenizer
+    cases                                        125000
+    bytes tokenized                              7.7692e+06
+[  OK  ] fuzz.tokenizer (23088 ms)
+2 tests, 0 failed
+== shard 6 of 8
+[ RUN  ] fuzz.gguf
+    cases                                        125000
+    accepted files                               12554
+      with a valid model                         4781
+      with a valid vocabulary                    10618
+[  OK  ] fuzz.gguf (28777 ms)
+[ RUN  ] fuzz.tokenizer
+    cases                                        125000
+    bytes tokenized                              7.80054e+06
+[  OK  ] fuzz.tokenizer (23006 ms)
+2 tests, 0 failed
+== shard 7 of 8
+[ RUN  ] fuzz.gguf
+    cases                                        125000
+    accepted files                               12646
+      with a valid model                         4873
+      with a valid vocabulary                    10729
+[  OK  ] fuzz.gguf (29073 ms)
+[ RUN  ] fuzz.tokenizer
+    cases                                        125000
+    bytes tokenized                              7.80712e+06
+[  OK  ] fuzz.tokenizer (23094 ms)
+2 tests, 0 failed
+== shard 8 of 8
+[ RUN  ] fuzz.gguf
+    cases                                        125000
+    accepted files                               12479
+      with a valid model                         4871
+      with a valid vocabulary                    10586
+[  OK  ] fuzz.gguf (27580 ms)
+[ RUN  ] fuzz.tokenizer
+    cases                                        125000
+    bytes tokenized                              7.79814e+06
+[  OK  ] fuzz.tokenizer (23205 ms)
+2 tests, 0 failed

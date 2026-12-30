@@ -1,0 +1,96 @@
+# RESCUEKV_TAG=qwen3:8b rescuekv_tests model ollama.first_greedy_token. Apple M5 MacBook Air, macOS 27.0, 2026-12-29
+[ RUN  ] model.every_matrix_type_matches_cpu
+    F32 matrices, F32 embedding, 2/1 heads: worst rel L2 0.00140044
+    F16 matrices, F16 embedding, 4/1 heads: worst rel L2 0.00116756
+    Q4_K matrices, Q4_K embedding, 2/1 heads: worst rel L2 0.000802344
+    Q6_K matrices, Q6_K embedding, 4/2 heads, separate output: worst rel L2 0.00176963
+    Q4_K matrices, Q6_K embedding, 4/4 heads: worst rel L2 0.000977284
+    F16 matrices, Q4_K embedding, 8/1 heads, separate output: worst rel L2 0.00100723
+[  OK  ] model.every_matrix_type_matches_cpu (1396 ms)
+[ RUN  ] model.activations_beyond_fp16
+    F32, MLP activations x 10000: worst rel L2   0.00228691
+    F32, MLP activations x 160000: worst rel L2  0.00230659
+    F32, MLP activations x 4000000: worst rel L2 0.00211958
+    F16, MLP activations x 10000: worst rel L2   0.00157368
+    F16, MLP activations x 160000: worst rel L2  0.00154141
+    F16, MLP activations x 4000000: worst rel L2 0.00138032
+[  OK  ] model.activations_beyond_fp16 (1363 ms)
+[ RUN  ] model.gguf_load
+    model file: sha256-a3de86cd1c132c822487ededd47a324c50491393e6565cd14bafa40d0b8e686f
+    architecture: qwen3, name: Qwen3 8B
+    tensors of type F16                          36
+    tensors of type F32                          145
+    tensors of type Q4_K                         199
+    tensors of type Q6_K                         19
+    no-copy buffers with a 1 GiB limit           9
+    tensors whose Metal view is not the mmap itself 0
+[  OK  ] model.gguf_load (26 ms)
+[ RUN  ] model.matmul_kernels
+    Q4_K blk.0.attn_k.weight matvec              2.26294e-07
+    Q4_K blk.0.attn_k.weight matvec +=           2.27939e-07
+    Q4_K blk.0.attn_k.weight gemm n=5            0.000317022
+    Q4_K blk.0.attn_k.weight gemm n=5 +=         0.000317012
+    Q4_K blk.0.attn_k.weight gemm n=32           0.000324786
+    Q4_K blk.0.attn_k.weight gemm n=32 +=        0.000324791
+    Q4_K blk.0.attn_k.weight gemm n=77           0.000323349
+    Q4_K blk.0.attn_k.weight gemm n=77 +=        0.000323354
+    Q4_K blk.0.attn_k.weight gemm n=128          0.000321801
+    Q4_K blk.0.attn_k.weight gemm n=128 +=       0.00032183
+    Q4_K blk.0.attn_k.weight gemm n=512          0.000322371
+    Q4_K blk.0.attn_k.weight gemm n=512 +=       0.00032238
+    Q6_K blk.0.ffn_down.weight matvec            1.84413e-07
+    Q6_K blk.0.ffn_down.weight matvec +=         1.84803e-07
+    Q6_K blk.0.ffn_down.weight gemm n=5          0.000295927
+    Q6_K blk.0.ffn_down.weight gemm n=5 +=       0.000295914
+    Q6_K blk.0.ffn_down.weight gemm n=32         0.000302191
+    Q6_K blk.0.ffn_down.weight gemm n=32 +=      0.000302217
+    Q6_K blk.0.ffn_down.weight gemm n=77         0.000299725
+    Q6_K blk.0.ffn_down.weight gemm n=77 +=      0.000299722
+    Q6_K blk.0.ffn_down.weight gemm n=128        0.000309786
+    Q6_K blk.0.ffn_down.weight gemm n=128 +=     0.000309763
+    Q6_K blk.0.ffn_down.weight gemm n=512        0.000302963
+    Q6_K blk.0.ffn_down.weight gemm n=512 +=     0.000303011
+[  OK  ] model.matmul_kernels (2228 ms)
+[ RUN  ] model.norm_rope_attention_kernels
+    qk_norm_rope rel L2 (pos ~1000)              1.49207e-07
+    cooperative tensor layout matches the fast path (1 = yes) 1
+    generic fp16_attn_prefill rel L2 (77 queries at 100, 1 key partitions) 0.00122838
+    generic fp16_attn_prefill rel L2 (512 queries at 1500, 1 key partitions) 0.00148803
+    generic fp16_attn_prefill rel L2 (32 queries at 3000, 5 key partitions) 0.00107028
+    generic fp16_attn_prefill rel L2 (5 queries at 2000, 3 key partitions) 0.000980965
+    fast fp16_attn_prefill rel L2 (77 queries at 100, 1 key partitions) 0.00116673
+    fast fp16_attn_prefill rel L2 (512 queries at 1500, 1 key partitions) 0.00142561
+    fast fp16_attn_prefill rel L2 (32 queries at 3000, 5 key partitions) 0.00109445
+    fast fp16_attn_prefill rel L2 (5 queries at 2000, 3 key partitions) 0.000784878
+[  OK  ] model.norm_rope_attention_kernels (3443 ms)
+[ RUN  ] model.forward_matches_cpu
+    config: layers 36, embd 4096, heads 32, kv heads 8, head dim 128, ffn 12288, vocab 151936, trained ctx 40960, rope base 1000000, eps 1e-06, separate output
+    logits rel L2, GPU prefill (GEMM path) vs CPU 0.00050201
+    logits rel L2, GPU decode (matvec path) vs CPU 0.000147156
+    argmax: prefill ' Paris', decode ' Paris', cpu ' Paris'
+[  OK  ] model.forward_matches_cpu (4297 ms)
+[ RUN  ] ollama.first_greedy_token
+    same ours " Paris"       Ollama " Paris"       |dlogprob| 0.0062  prompt "The capital of France is"
+    same ours "<think>"      Ollama "<think>"      |dlogprob| 0.0000  prompt "<|im_start|>user\nWhat is 2+2?<|im_end|>\n<|im_sta"
+    same ours " if"          Ollama " if"          |dlogprob| 0.0066  prompt "def fibonacci(n):\n    "
+    same ours " young"       Ollama " young"       |dlogprob| 0.0003  prompt "Once upon a time, there was a"
+    same ours "<think>"      Ollama "<think>"      |dlogprob| 0.0000  prompt "<|im_start|>user\nName a primary color.<|im_end|>"
+    same ours " lazy"        Ollama " lazy"        |dlogprob| 0.0002  prompt "The quick brown fox jumps over the"
+    same ours " "            Ollama " "            |dlogprob| 0.0008  prompt "1, 1, 2, 3, 5, 8, 13,"
+    same ours " np"          Ollama " np"          |dlogprob| 0.0000  prompt "import numpy as"
+    same ours "<think>"      Ollama "<think>"      |dlogprob| 0.0000  prompt "<|im_start|>user\nTranslate 'thank you' to French"
+    same ours " Au"          Ollama " Au"          |dlogprob| 0.0011  prompt "The chemical symbol for gold is"
+    same ours " id"          Ollama " id"          |dlogprob| 0.0019  prompt "SELECT * FROM users WHERE"
+    same ours " walk"        Ollama " walk"        |dlogprob| 0.0042  prompt "In 1969, Neil Armstrong became the first person "
+    same ours "<think>"      Ollama "<think>"      |dlogprob| 0.0000  prompt "<|im_start|>system\nYou are a helpful assistant.<"
+    same ours " Celsius"     Ollama " Celsius"     |dlogprob| 0.0023  prompt "Water boils at 100 degrees"
+    same ours " "            Ollama " "            |dlogprob| 0.0118  prompt "for (int i = 0; i <"
+    same ours " Jupiter"     Ollama " Jupiter"     |dlogprob| 0.0358  prompt "The largest planet in our solar system is"
+    same ours "<think>"      Ollama "<think>"      |dlogprob| 0.0000  prompt "<|im_start|>user\nWhat is the capital of Japan?<|"
+    same ours " blue"        Ollama " blue"        |dlogprob| 0.0000  prompt "Roses are red, violets are"
+    same ours " question"    Ollama " question"    |dlogprob| 0.0004  prompt "To be or not to be, that is the"
+    same ours "<think>"      Ollama "<think>"      |dlogprob| 0.0000  prompt "<|im_start|>user\nWrite one word that rhymes with"
+    first greedy token matches Ollama (of 20)    20
+    max |logprob ours - Ollama| of Ollama's token 0.0357961
+[  OK  ] ollama.first_greedy_token (4757 ms)
+7 tests, 0 failed

@@ -8,7 +8,9 @@
 #
 #   scripts/ollama_ref.sh [--tag qwen3:4b-instruct-2507-q4_K_M] [--gguf PATH]
 #                         [--ctx "4096 8192 16384 32768 65536"] [--kv "f16 q8_0 q4_0"]
-#                         [--warm 5] [--out results/ollama_ref.csv]
+#                         [--warm 5] --out FILE.csv
+#
+# FILE.csv must be new: results are never overwritten.
 #
 # For each KV type and context N, the prompt is N tokens of zshall text
 # (rescuekv_kernels prompt), sent raw (no chat template) with greedy decoding
@@ -25,7 +27,7 @@ GGUF=""
 CTXS="4096 8192 16384 32768 65536"
 KVS="f16 q8_0 q4_0"
 WARM=5
-OUT=results/ollama_ref.csv
+OUT=""
 PORT=11500
 NPRED=64
 
@@ -41,6 +43,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+[ -n "$OUT" ] || { echo "--out FILE.csv is required" >&2; exit 2; }
+[ ! -e "$OUT" ] || { echo "$OUT exists, and results are never overwritten: give this run a new name" >&2; exit 1; }
 command -v ollama >/dev/null || { echo "ollama is not installed" >&2; exit 1; }
 command -v jq >/dev/null || { echo "jq is not installed" >&2; exit 1; }
 [ -x build/rescuekv_kernels ] || { echo "build first: cmake --build build" >&2; exit 1; }
@@ -55,15 +59,18 @@ fi
 [ -f "$GGUF" ] || { echo "cannot find the GGUF of $TAG (pass --gguf)" >&2; exit 1; }
 [ -f build/zshall.txt ] || { MANWIDTH=80 man zshall 2>/dev/null | col -b > build/zshall.txt; }
 
-mkdir -p build/prompts "$(dirname "$OUT")"
+mkdir -p "$(dirname "$OUT")"
+TMP=$(mktemp -d -t ollama_ref)
 for n in ${=CTXS}; do
-  f=build/prompts/zshall_$n.txt
-  [ -f "$f" ] || ./build/rescuekv_kernels prompt --model "$GGUF" --text build/zshall.txt --tokens "$n" --out "$f"
+  ./build/rescuekv_kernels prompt --model "$GGUF" --text build/zshall.txt --tokens "$n" --out "$TMP/prompt_$n.txt"
 done
+# Files by name and hash; their folders say nothing about the content.
+id() { print -r -- "${1:t}, sha256 $(shasum -a 256 "$1" | cut -d' ' -f1)"; }
 
 {
   echo "# scripts/ollama_ref.sh, $(date '+%Y-%m-%dT%H:%M:%S'), $(ollama --version 2>/dev/null | tail -1)"
-  echo "# tag $TAG, file $GGUF"
+  echo "# tag $TAG, file $(id "$GGUF")"
+  echo "# text $(id build/zshall.txt)"
   echo "# server 127.0.0.1:$PORT with OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=<kv_type> OLLAMA_NOPRUNE=1"
   echo "# raw prompts of ctx tokens of build/zshall.txt, num_ctx = ctx + 256, temperature 0, num_predict $NPRED"
   echo "# request 0 processes the prompt (prefill); requests 1.. reuse the cached prompt (decode at ctx)"
@@ -81,9 +88,10 @@ stop_server() {
   for k in ${=kids}; do kill "$k" 2>/dev/null || true; done
   SERVER_PID=""
 }
-trap stop_server EXIT INT TERM
+trap 'stop_server; rm -rf "$TMP"' EXIT
+trap 'exit 130' INT TERM
 
-BODY=$(mktemp -t ollama_ref)
+BODY=$TMP/request.json
 for kv in ${=KVS}; do
   OLLAMA_HOST=127.0.0.1:$PORT OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=$kv OLLAMA_NOPRUNE=1 \
     ollama serve > "build/ollama_ref_$kv.log" 2>&1 &
@@ -94,7 +102,7 @@ for kv in ${=KVS}; do
   done
   echo "kv $kv: server $SERVER_PID on port $PORT"
   for n in ${=CTXS}; do
-    jq -n --rawfile p "build/prompts/zshall_$n.txt" --arg m "$TAG" --argjson c $((n + 256)) --argjson np $NPRED \
+    jq -n --rawfile p "$TMP/prompt_$n.txt" --arg m "$TAG" --argjson c $((n + 256)) --argjson np $NPRED \
       '{model:$m, prompt:$p, raw:true, stream:false, keep_alive:"10m",
         options:{num_ctx:$c, num_predict:$np, temperature:0, seed:1}}' > "$BODY"
     for r in $(seq 0 "$WARM"); do
@@ -116,5 +124,4 @@ for kv in ${=KVS}; do
   done
   stop_server
 done
-rm -f "$BODY"
 echo "wrote $OUT"

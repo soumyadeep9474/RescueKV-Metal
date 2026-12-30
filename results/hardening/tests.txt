@@ -1,0 +1,542 @@
+# rescuekv_tests, all groups, Qwen3-4B-Instruct-2507 Q4_K_M. Apple M5 MacBook Air, macOS 27.0, 2026-12-29
+[ RUN  ] fuzz.gguf
+    cases                                        20000
+    accepted files                               2094
+      with a valid model                         820
+      with a valid vocabulary                    1759
+[  OK  ] fuzz.gguf (967 ms)
+[ RUN  ] fuzz.tokenizer
+    cases                                        20000
+    bytes tokenized                              1.23914e+06
+[  OK  ] fuzz.tokenizer (457 ms)
+[ RUN  ] ref.pack_roundtrip
+    bits 3: vectors with a mismatch              0
+    bits 4: vectors with a mismatch              0
+    bits 8: vectors with a mismatch              0
+[  OK  ] ref.pack_roundtrip (47 ms)
+[ RUN  ] ref.rotation_roundtrip
+    max rel L2 of unrotate(rotate(x)) - x        3.25729e-07
+    max rel L2 of rotate(x) vs explicit H*D/sqrt(128) 1.38795e-07
+    max | |rotate(x)|/|x| - 1 |                  1.36349e-07
+[  OK  ] ref.rotation_roundtrip (188 ms)
+[ RUN  ] ref.gaussian_quantizer
+    3-bit uniform, V scale: mean relative error  0.189679
+    3-bit uniform, V scale: mean cosine          0.981669
+    3-bit uniform, K scale: mean relative error  0.193277
+    3-bit uniform, K scale: mean <x,xhat>/<x,x>  1
+    3-bit uniform, V scale: mean <x,xhat>/<x,x>  0.963688
+    3-bit Lloyd-Max, V scale: mean relative error 0.18235
+    Lloyd-Max squared-error change vs uniform    -0.0774768
+    4-bit uniform, V scale: mean relative error  0.10439
+    8-bit uniform, V scale: mean relative error  0.00892783
+    max |err formula - direct| / |x|             6.58508e-06
+[  OK  ] ref.gaussian_quantizer (749 ms)
+[ RUN  ] ref.seal_lookup
+    none: rescued tokens of 1536                 96
+    l2: rescued tokens of 1536                   362
+    small_norm: rescued tokens of 1536           450
+    random: rescued tokens of 1536               169
+[  OK  ] ref.seal_lookup (12 ms)
+[ RUN  ] ref.rescue_keys_follow_the_trigger
+[  OK  ] ref.rescue_keys_follow_the_trigger (1 ms)
+[ RUN  ] ref.rows_go_to_the_largest_keys
+[  OK  ] ref.rows_go_to_the_largest_keys (0 ms)
+[ RUN  ] ref.seal_overflow
+    pool slots                                   70
+    rescues requested                            512
+    overflow counter                             442
+    mask bits set                                70
+[  OK  ] ref.seal_overflow (1 ms)
+[ RUN  ] ref.quantile
+    target 0.022500: fraction above tau          0.022025
+    target 0.045000: fraction above tau          0.044575
+    target 0.090000: fraction above tau          0.0891
+[  OK  ] ref.quantile (5 ms)
+[ RUN  ] ref.attention_rotation_invariance
+    rel L2: attention in rotated space, un-rotated, vs plain 2.79514e-07
+[  OK  ] ref.attention_rotation_invariance (1 ms)
+[ RUN  ] gguf.valid_file
+[  OK  ] gguf.valid_file (0 ms)
+[ RUN  ] gguf.broken_files_are_refused
+    broken files                                 41
+    refused                                      41
+[  OK  ] gguf.broken_files_are_refused (1 ms)
+[ RUN  ] gguf.value_types_are_checked
+[  OK  ] gguf.value_types_are_checked (0 ms)
+[ RUN  ] gguf.truncated_files_are_refused
+    prefixes                                     320
+[  OK  ] gguf.truncated_files_are_refused (4 ms)
+[ RUN  ] gguf.config_of_a_valid_model
+[  OK  ] gguf.config_of_a_valid_model (8 ms)
+[ RUN  ] gguf.tensor_shapes_must_match_the_metadata
+    changed shapes                               75
+    accepted (other vocabulary sizes)            2
+[  OK  ] gguf.tensor_shapes_must_match_the_metadata (3 ms)
+[ RUN  ] gguf.unsupported_models_are_refused
+[  OK  ] gguf.unsupported_models_are_refused (10 ms)
+[ RUN  ] tokenizer.merges_match_the_definition
+    random words                                 9000
+    that differ from the definition              0
+[  OK  ] tokenizer.merges_match_the_definition (202 ms)
+[ RUN  ] tokenizer.long_words_take_linear_time
+    16,000-letter word, ms                       0.279208
+    256,000-letter word, ms                      5.76671
+[  OK  ] tokenizer.long_words_take_linear_time (19 ms)
+[ RUN  ] tokenizer.special_tokens_by_level
+[  OK  ] tokenizer.special_tokens_by_level (0 ms)
+[ RUN  ] tokenizer.chat_text_cannot_make_control_tokens
+    control tokens of a system and a user turn   5
+    the same with control tokens in both texts   5
+[  OK  ] tokenizer.chat_text_cannot_make_control_tokens (0 ms)
+[ RUN  ] tokenizer.broken_vocabularies_are_refused
+[  OK  ] tokenizer.broken_vocabularies_are_refused (0 ms)
+[ RUN  ] tokenizer.decode_inverts_encode
+[  OK  ] tokenizer.decode_inverts_encode (106 ms)
+[ RUN  ] tokenizer.nfc_vectors
+[  OK  ] tokenizer.nfc_vectors (0 ms)
+[ RUN  ] tokenizer.nfc_matches_icu
+    code points                                  1.10208e+06
+    that differ from ICU                         0
+    random sequences                             300000
+    that differ from ICU                         0
+[  OK  ] tokenizer.nfc_matches_icu (580 ms)
+[ RUN  ] sampler.broken_logits_are_an_error
+[  OK  ] sampler.broken_logits_are_an_error (0 ms)
+[ RUN  ] sampler.sampling_follows_the_distribution
+    largest gap to the softmax                   0.0026952
+[  OK  ] sampler.sampling_follows_the_distribution (29 ms)
+[ RUN  ] policy.attention_plans
+[  OK  ] policy.attention_plans (0 ms)
+[ RUN  ] policy.cache_geometry
+    RescueKV cache at 32K, MB                    1082.07
+    FP16 cache at 32K, MB                        4831.84
+[  OK  ] policy.cache_geometry (0 ms)
+[ RUN  ] policy.profile_keys_differ
+[  OK  ] policy.profile_keys_differ (0 ms)
+[ RUN  ] ref.nonfinite_vectors_cannot_hide
+[  OK  ] ref.nonfinite_vectors_cannot_hide (1 ms)
+[ RUN  ] options.defaults_and_values
+[  OK  ] options.defaults_and_values (0 ms)
+[ RUN  ] options.bad_values_are_refused
+[  OK  ] options.bad_values_are_refused (0 ms)
+[ RUN  ] bench.results_are_never_overwritten
+[  OK  ] bench.results_are_never_overwritten (1 ms)
+[ RUN  ] bench.comments_stay_comments
+[  OK  ] bench.comments_stay_comments (0 ms)
+[ RUN  ] bench.resumed_runs_cannot_mix_experiments
+[  OK  ] bench.resumed_runs_cannot_mix_experiments (0 ms)
+[ RUN  ] bench.rows_are_read_strictly
+[  OK  ] bench.rows_are_read_strictly (0 ms)
+[ RUN  ] bench.arguments_are_checked
+[  OK  ] bench.arguments_are_checked (0 ms)
+[ RUN  ] bench.profile_specs
+[  OK  ] bench.profile_specs (0 ms)
+[ RUN  ] bench.scores_refuse_broken_logits
+[  OK  ] bench.scores_refuse_broken_logits (1 ms)
+[ RUN  ] bench.parallel_for_reports_errors
+[  OK  ] bench.parallel_for_reports_errors (0 ms)
+[ RUN  ] metal.device_info
+    device: Apple M5
+    recommendedMaxWorkingSetSize (GB)            19.0697
+    maxBufferLength (GB)                         14.3022
+    fp16_attn_map maxTotalThreadsPerThreadgroup  1024
+    fp16_attn_map threadExecutionWidth           32
+[  OK  ] metal.device_info (22 ms)
+[ RUN  ] metal.fp16_attention_matches_reference
+    N=1 rel L2 (P=64)                            0
+    N=31 rel L2 (P=64)                           3.99454e-07
+    N=32 rel L2 (P=64)                           4.03057e-07
+    N=33 rel L2 (P=64)                           3.87312e-07
+    N=4095 rel L2 (P=64)                         8.75536e-07
+    N=4096 rel L2 (P=64)                         7.68033e-07
+    N=65536 rel L2 (P=64)                        1.63952e-06
+    N=4096 rel L2 (P=1)                          7.78795e-06
+    N=4096 rel L2 (P=16)                         6.5009e-07
+    N=4096 rel L2 (P=256)                        7.53657e-07
+    N=4096 rel L2, peaked scores                 2.99185e-06
+[  OK  ] metal.fp16_attention_matches_reference (2141 ms)
+[ RUN  ] model.every_matrix_type_matches_cpu
+    F32 matrices, F32 embedding, 2/1 heads: worst rel L2 0.00140044
+    F16 matrices, F16 embedding, 4/1 heads: worst rel L2 0.00116756
+    Q4_K matrices, Q4_K embedding, 2/1 heads: worst rel L2 0.000802344
+    Q6_K matrices, Q6_K embedding, 4/2 heads, separate output: worst rel L2 0.00176963
+    Q4_K matrices, Q6_K embedding, 4/4 heads: worst rel L2 0.000977284
+    F16 matrices, Q4_K embedding, 8/1 heads, separate output: worst rel L2 0.00100723
+[  OK  ] model.every_matrix_type_matches_cpu (1388 ms)
+[ RUN  ] model.activations_beyond_fp16
+    F32, MLP activations x 10000: worst rel L2   0.00228691
+    F32, MLP activations x 160000: worst rel L2  0.00230659
+    F32, MLP activations x 4000000: worst rel L2 0.00211958
+    F16, MLP activations x 10000: worst rel L2   0.00157368
+    F16, MLP activations x 160000: worst rel L2  0.00154141
+    F16, MLP activations x 4000000: worst rel L2 0.00138032
+[  OK  ] model.activations_beyond_fp16 (1349 ms)
+[ RUN  ] model.gguf_load
+    model file: sha256-85e4a5b7b8ef0e48af0e8658f5aaab9c2324c76c1641493f4d1e25fce54b18b9
+    architecture: qwen3, name: Qwen3 4B Instruct 2507
+    tensors of type F32                          145
+    tensors of type Q4_K                         216
+    tensors of type Q6_K                         37
+    no-copy buffers with a 1 GiB limit           3
+    tensors whose Metal view is not the mmap itself 0
+[  OK  ] model.gguf_load (18 ms)
+[ RUN  ] model.matmul_kernels
+    Q4_K blk.0.attn_k.weight matvec              1.92371e-07
+    Q4_K blk.0.attn_k.weight matvec +=           1.95083e-07
+    Q4_K blk.0.attn_k.weight gemm n=5            0.00030696
+    Q4_K blk.0.attn_k.weight gemm n=5 +=         0.000307007
+    Q4_K blk.0.attn_k.weight gemm n=32           0.000329306
+    Q4_K blk.0.attn_k.weight gemm n=32 +=        0.000329301
+    Q4_K blk.0.attn_k.weight gemm n=77           0.000331522
+    Q4_K blk.0.attn_k.weight gemm n=77 +=        0.00033154
+    Q4_K blk.0.attn_k.weight gemm n=128          0.000320131
+    Q4_K blk.0.attn_k.weight gemm n=128 +=       0.000320086
+    Q4_K blk.0.attn_k.weight gemm n=512          0.000319269
+    Q4_K blk.0.attn_k.weight gemm n=512 +=       0.000319278
+    Q6_K blk.0.attn_v.weight matvec              1.79718e-07
+    Q6_K blk.0.attn_v.weight matvec +=           1.82175e-07
+    Q6_K blk.0.attn_v.weight gemm n=5            0.000299006
+    Q6_K blk.0.attn_v.weight gemm n=5 +=         0.000299003
+    Q6_K blk.0.attn_v.weight gemm n=32           0.000314543
+    Q6_K blk.0.attn_v.weight gemm n=32 +=        0.000314515
+    Q6_K blk.0.attn_v.weight gemm n=77           0.000313426
+    Q6_K blk.0.attn_v.weight gemm n=77 +=        0.000313443
+    Q6_K blk.0.attn_v.weight gemm n=128          0.000307576
+    Q6_K blk.0.attn_v.weight gemm n=128 +=       0.000307534
+    Q6_K blk.0.attn_v.weight gemm n=512          0.000308231
+    Q6_K blk.0.attn_v.weight gemm n=512 +=       0.000308224
+[  OK  ] model.matmul_kernels (269 ms)
+[ RUN  ] model.norm_rope_attention_kernels
+    qk_norm_rope rel L2 (pos ~1000)              1.49207e-07
+    cooperative tensor layout matches the fast path (1 = yes) 1
+    generic fp16_attn_prefill rel L2 (77 queries at 100, 1 key partitions) 0.00122838
+    generic fp16_attn_prefill rel L2 (512 queries at 1500, 1 key partitions) 0.00148803
+    generic fp16_attn_prefill rel L2 (32 queries at 3000, 5 key partitions) 0.00107028
+    generic fp16_attn_prefill rel L2 (5 queries at 2000, 3 key partitions) 0.000980965
+    fast fp16_attn_prefill rel L2 (77 queries at 100, 1 key partitions) 0.00116673
+    fast fp16_attn_prefill rel L2 (512 queries at 1500, 1 key partitions) 0.00142561
+    fast fp16_attn_prefill rel L2 (32 queries at 3000, 5 key partitions) 0.00109445
+    fast fp16_attn_prefill rel L2 (5 queries at 2000, 3 key partitions) 0.000784878
+[  OK  ] model.norm_rope_attention_kernels (3374 ms)
+[ RUN  ] model.forward_matches_cpu
+    config: layers 36, embd 2560, heads 32, kv heads 8, head dim 128, ffn 9728, vocab 151936, trained ctx 262144, rope base 5000000, eps 1e-06, tied output
+    logits rel L2, GPU prefill (GEMM path) vs CPU 0.00037265
+    logits rel L2, GPU decode (matvec path) vs CPU 3.80676e-05
+    argmax: prefill ' Paris', decode ' Paris', cpu ' Paris'
+[  OK  ] model.forward_matches_cpu (2434 ms)
+[ RUN  ] ollama.tokenizer_counts
+    strings whose token count matches Ollama (of 50) 50
+    prefix checks                                1622
+    prefix checks that differ                    0
+    strings where decode(encode(s)) != s         0
+[  OK  ] ollama.tokenizer_counts (39304 ms)
+[ RUN  ] ollama.first_greedy_token
+    same ours " Paris"       Ollama " Paris"       |dlogprob| 0.0046  prompt "The capital of France is"
+    same ours "2"            Ollama "2"            |dlogprob| 0.0000  prompt "<|im_start|>user\nWhat is 2+2?<|im_end|>\n<|im_sta"
+    same ours " if"          Ollama " if"          |dlogprob| 0.0015  prompt "def fibonacci(n):\n    "
+    same ours " young"       Ollama " young"       |dlogprob| 0.0169  prompt "Once upon a time, there was a"
+    same ours "Red"          Ollama "Red"          |dlogprob| 0.0008  prompt "<|im_start|>user\nName a primary color.<|im_end|>"
+    same ours " lazy"        Ollama " lazy"        |dlogprob| 0.0000  prompt "The quick brown fox jumps over the"
+    same ours " "            Ollama " "            |dlogprob| 0.0039  prompt "1, 1, 2, 3, 5, 8, 13,"
+    same ours " np"          Ollama " np"          |dlogprob| 0.0000  prompt "import numpy as"
+    same ours "Merc"         Ollama "Merc"         |dlogprob| 0.0001  prompt "<|im_start|>user\nTranslate 'thank you' to French"
+    same ours " Au"          Ollama " Au"          |dlogprob| 0.0027  prompt "The chemical symbol for gold is"
+    same ours " id"          Ollama " id"          |dlogprob| 0.0129  prompt "SELECT * FROM users WHERE"
+    same ours " walk"        Ollama " walk"        |dlogprob| 0.0003  prompt "In 1969, Neil Armstrong became the first person "
+    same ours "Hello"        Ollama "Hello"        |dlogprob| 0.0000  prompt "<|im_start|>system\nYou are a helpful assistant.<"
+    same ours " Celsius"     Ollama " Celsius"     |dlogprob| 0.0001  prompt "Water boils at 100 degrees"
+    same ours " n"           Ollama " n"           |dlogprob| 0.0003  prompt "for (int i = 0; i <"
+    same ours " Jupiter"     Ollama " Jupiter"     |dlogprob| 0.0007  prompt "The largest planet in our solar system is"
+    same ours "The"          Ollama "The"          |dlogprob| 0.0000  prompt "<|im_start|>user\nWhat is the capital of Japan?<|"
+    same ours " blue"        Ollama " blue"        |dlogprob| 0.0000  prompt "Roses are red, violets are"
+    same ours " question"    Ollama " question"    |dlogprob| 0.0002  prompt "To be or not to be, that is the"
+    same ours "hat"          Ollama "hat"          |dlogprob| 0.0472  prompt "<|im_start|>user\nWrite one word that rhymes with"
+    first greedy token matches Ollama (of 20)    20
+    max |logprob ours - Ollama| of Ollama's token 0.0472463
+[  OK  ] ollama.first_greedy_token (2040 ms)
+[ RUN  ] probe.fakequant_matches_reference
+    K3/V3 uniform norot: vectors off by > 1e-3 rel 0
+    K3/V3 uniform norot: worst rel L2 of any reconstructed vector 0.000721409
+    K3/V3 uniform norot: rescue decisions that differ (all within 2% of tau) 0
+    K3/V3 uniform norot: rescue decisions that differ farther from tau 0
+    K3/V3 uniform rot: vectors off by > 1e-3 rel 0
+    K3/V3 uniform rot: worst rel L2 of any reconstructed vector 0.000721014
+    K3/V3 uniform rot: rescue decisions that differ (all within 2% of tau) 0
+    K3/V3 uniform rot: rescue decisions that differ farther from tau 0
+    K3/V3 lloyd rot: vectors off by > 1e-3 rel   2
+    K3/V3 lloyd rot: worst rel L2 of any reconstructed vector 0.0472792
+    K3/V3 lloyd rot: rescue decisions that differ (all within 2% of tau) 2
+    K3/V3 lloyd rot: rescue decisions that differ farther from tau 0
+    K4/V3 uniform rot: vectors off by > 1e-3 rel 3
+    K4/V3 uniform rot: worst rel L2 of any reconstructed vector 0.052572
+    K4/V3 uniform rot: rescue decisions that differ (all within 2% of tau) 0
+    K4/V3 uniform rot: rescue decisions that differ farther from tau 0
+    K8/V3 uniform rot: vectors off by > 1e-3 rel 5
+    K8/V3 uniform rot: worst rel L2 of any reconstructed vector 0.0522886
+    K8/V3 uniform rot: rescue decisions that differ (all within 2% of tau) 3
+    K8/V3 uniform rot: rescue decisions that differ farther from tau 0
+    fq_mean: max |GPU - CPU| of the per-head mean 8.43563e-07
+    K3/V3 uniform rot ctr: vectors off by > 1e-3 rel 0
+    K3/V3 uniform rot ctr: worst rel L2 of any reconstructed vector 0.000949397
+    K3/V3 uniform rot ctr: rescue decisions that differ (all within 2% of tau) 1
+    K3/V3 uniform rot ctr: rescue decisions that differ farther from tau 0
+[  OK  ] probe.fakequant_matches_reference (402 ms)
+[ RUN  ] probe.fakequant_overflow_is_counted
+    K rows kept with 140 slots                   140
+    K overflow                                   884
+    lowest K error kept, beside the sinks        12.2187
+    highest K error dropped                      12.2212
+[  OK  ] probe.fakequant_overflow_is_counted (6 ms)
+[ RUN  ] probe.rescue_policy_calibration
+    slots per layer and stream (8 heads, 32768 tokens, 2.5%) 6554
+    target rate of triggered rescues             0.0215445
+    share above tau, coarse histogram (target = rate) 0.01835
+    paced rate after using 1/3 of the pool in 1/4 of the capacity 0.0188934
+    share above tau, fine histogram (target = paced rate) 0.018735
+[  OK  ] probe.rescue_policy_calibration (5 ms)
+[ RUN  ] seal.append_rotates
+    rotated, ring: K/V rows not bit-equal to the CPU 0
+    rotated, ring: max rel L2 of the query vs CPU 0
+    rotated, scratch: K/V rows not bit-equal to the CPU 0
+    rotated, scratch: max rel L2 of the query vs CPU 0
+    plain, ring: K/V rows not bit-equal to the CPU 0
+    plain, ring: max rel L2 of the query vs CPU  0
+    plain, scratch: K/V rows not bit-equal to the CPU 0
+    plain, scratch: max rel L2 of the query vs CPU 0
+[  OK  ] seal.append_rotates (6 ms)
+[ RUN  ] seal.matches_reference
+    K3/V3 ctrK l2 K: codes equal to the CPU (share) 1
+    K3/V3 ctrK l2 K: rescued tokens              494
+    K3/V3 ctrK l2 K: decisions differing within 2% of tau 0
+    K3/V3 ctrK l2 V: codes equal to the CPU (share) 1
+    K3/V3 ctrK l2 V: rescued tokens              492
+    K3/V3 ctrK l2 V: decisions differing within 2% of tau 1
+    K3/V3 l2 K: codes equal to the CPU (share)   1
+    K3/V3 l2 K: rescued tokens                   491
+    K3/V3 l2 K: decisions differing within 2% of tau 1
+    K3/V3 l2 V: codes equal to the CPU (share)   1
+    K3/V3 l2 V: rescued tokens                   491
+    K3/V3 l2 V: decisions differing within 2% of tau 1
+    K3/V3 Lloyd-Max ctrK l2 K: codes equal to the CPU (share) 1
+    K3/V3 Lloyd-Max ctrK l2 K: rescued tokens    491
+    K3/V3 Lloyd-Max ctrK l2 K: decisions differing within 2% of tau 1
+    K3/V3 Lloyd-Max ctrK l2 V: codes equal to the CPU (share) 1
+    K3/V3 Lloyd-Max ctrK l2 V: rescued tokens    495
+    K3/V3 Lloyd-Max ctrK l2 V: decisions differing within 2% of tau 1
+    K4/V3 ctrK l2 K: codes equal to the CPU (share) 1
+    K4/V3 ctrK l2 K: rescued tokens              497
+    K4/V3 ctrK l2 K: decisions differing within 2% of tau 0
+    K4/V3 ctrK l2 V: codes equal to the CPU (share) 1
+    K4/V3 ctrK l2 V: rescued tokens              495
+    K4/V3 ctrK l2 V: decisions differing within 2% of tau 0
+    K8/V3 l2 K: codes equal to the CPU (share)   0.999998
+    K8/V3 l2 K: rescued tokens                   499
+    K8/V3 l2 K: decisions differing within 2% of tau 2
+    K8/V3 l2 V: codes equal to the CPU (share)   1
+    K8/V3 l2 V: rescued tokens                   496
+    K8/V3 l2 V: decisions differing within 2% of tau 1
+    K3/V3 ctrK small-norm K: codes equal to the CPU (share) 1
+    K3/V3 ctrK small-norm K: rescued tokens      495
+    K3/V3 ctrK small-norm K: decisions differing within 2% of tau 1
+    K3/V3 ctrK small-norm V: codes equal to the CPU (share) 1
+    K3/V3 ctrK random K: codes equal to the CPU (share) 1
+    K3/V3 ctrK random K: rescued tokens          475
+    K3/V3 ctrK random K: decisions differing within 2% of tau 0
+    K3/V3 ctrK random V: codes equal to the CPU (share) 1
+    K3/V3 ctrK no rescue K: codes equal to the CPU (share) 1
+    K3/V3 ctrK no rescue K: rescued tokens       0
+    K3/V3 ctrK no rescue K: decisions differing within 2% of tau 0
+    K3/V3 ctrK no rescue V: codes equal to the CPU (share) 1
+    K3/V3 ctrK l2 INT8 pool K: codes equal to the CPU (share) 1
+    K3/V3 ctrK l2 INT8 pool K: rescued tokens    498
+    K3/V3 ctrK l2 INT8 pool K: decisions differing within 2% of tau 1
+    K3/V3 ctrK l2 INT8 pool K: INT8 row elements one code off the CPU 0
+    K3/V3 ctrK l2 INT8 pool K: INT8 rows: mean relative error vs the FP16 row 0.00499217
+    K3/V3 ctrK l2 INT8 pool V: codes equal to the CPU (share) 1
+    K3/V3 ctrK l2 INT8 pool V: rescued tokens    493
+    K3/V3 ctrK l2 INT8 pool V: decisions differing within 2% of tau 0
+    K3/V3 ctrK l2 INT8 pool V: INT8 row elements one code off the CPU 0
+    K3/V3 ctrK l2 INT8 pool V: INT8 rows: mean relative error vs the FP16 row 0.00652516
+    all configurations: share of codes equal to the CPU 1
+[  OK  ] seal.matches_reference (366 ms)
+[ RUN  ] seal.overflow_stays_in_bounds
+    K: overflow counter                          924
+    K: mask bits set                             100
+    V: overflow counter                          924
+    V: mask bits set                             100
+    guard bytes intact (1 = yes)                 1
+[  OK  ] seal.overflow_stays_in_bounds (6 ms)
+[ RUN  ] seal.overflow_keeps_the_largest_errors
+    l2 K: rows wanted (the pool has 1200)        3433
+    l2 K: lowest urgency kept                    6.49202
+    l2 K: highest urgency dropped                6.4866
+    l2 K: decisions that differ from the CPU     0
+    l2 V: rows wanted (the pool has 1200)        3436
+    l2 V: lowest urgency kept                    3.92552
+    l2 V: highest urgency dropped                3.92475
+    l2 V: decisions that differ from the CPU     0
+    l2: runs with identical bytes (of 12)        12
+    small-norm K: rows wanted (the pool has 1200) 3427
+    small-norm K: lowest urgency kept            -32.3255
+    small-norm K: highest urgency dropped        -32.2974
+    small-norm K: decisions that differ from the CPU 0
+    small-norm V: rows wanted (the pool has 1200) 3427
+    small-norm V: lowest urgency kept            -32.3255
+    small-norm V: highest urgency dropped        -32.2974
+    small-norm V: decisions that differ from the CPU 0
+    small-norm: runs with identical bytes (of 12) 12
+    random K: rows wanted (the pool has 1200)    3466
+    random K: lowest urgency kept                -5.36575e+08
+    random K: highest urgency dropped            -5.36711e+08
+    random K: decisions that differ from the CPU 0
+    random V: rows wanted (the pool has 1200)    3466
+    random V: lowest urgency kept                -5.36575e+08
+    random V: highest urgency dropped            -5.36711e+08
+    random V: decisions that differ from the CPU 0
+    random: runs with identical bytes (of 12)    12
+[  OK  ] seal.overflow_keeps_the_largest_errors (158 ms)
+[ RUN  ] seal.assign_matches_reference
+    streams assigned                             600
+    of them with more keys than rows             519
+    directories or counters that differ from the CPU 0
+[  OK  ] seal.assign_matches_reference (94 ms)
+[ RUN  ] seal.nonfinite_vectors_are_rescued_and_counted
+[  OK  ] seal.nonfinite_vectors_are_rescued_and_counted (43 ms)
+[ RUN  ] seal.stats_only_writes_nothing_else
+    codes, scales, directory and pool untouched (1 = yes) 1
+    K: vectors in the histogram                  896
+    K: histogram counts that differ from the CPU 0
+    V: vectors in the histogram                  896
+    V: histogram counts that differ from the CPU 0
+[  OK  ] seal.stats_only_writes_nothing_else (6 ms)
+[ RUN  ] seal.cache_flow_is_deterministic
+    tokens in the schedule                       2188
+    forwards                                     124
+    sealed tokens per head                       2144
+    pool rows per layer and stream               813
+    Key mean: max |GPU - CPU| / max |mean|       0
+    hot-window elements not equal to the stored vector 0
+    rescued elements not equal to the stored vector 0
+    quantized vectors off the CPU by > 1e-6 rel  15
+    decisions differing within 2% of tau         0
+    decisions differing farther from tau         0
+    K: triggered rescues, share of non-sink tokens 0.0144413
+    V: triggered rescues, share of non-sink tokens 0.0134351
+    overflow, K + V                              0
+    runs with identical looked-up contents (of 50) 50
+[  OK  ] seal.cache_flow_is_deterministic (6415 ms)
+[ RUN  ] seal.seal_time
+    seal of 512 tokens x 8 heads x K+V, median GPU ms 0.0825
+[  OK  ] seal.seal_time (34 ms)
+[ RUN  ] attn.decode_matches_reference
+    K3/V3 rot l2 2.5% ctrK, N=1: rel L2 vs CPU   0
+    K3/V3 rot l2 2.5% ctrK, N=31: rel L2 vs CPU  2.42676e-07
+    K3/V3 rot l2 2.5% ctrK, N=32: rel L2 vs CPU  2.52895e-07
+    K3/V3 rot l2 2.5% ctrK, N=33: rel L2 vs CPU  4.01237e-07
+    K3/V3 rot l2 2.5% ctrK, N=63: rel L2 vs CPU  2.98866e-07
+    K3/V3 rot l2 2.5% ctrK, N=64: rel L2 vs CPU  3.26647e-07
+    K3/V3 rot l2 2.5% ctrK, N=65: rel L2 vs CPU  2.29173e-07
+    K3/V3 rot l2 2.5% ctrK, N=97: rel L2 vs CPU  9.03188e-07
+    K3/V3 rot l2 2.5% ctrK, N=1000: rel L2 vs CPU 1.59245e-06
+    K3/V3 rot l2 2.5% ctrK, N=4095: rel L2 vs CPU 1.35925e-06
+    K3/V3 rot l2 2.5% ctrK, N=4096: rel L2 vs CPU 1.57941e-06
+    K3/V3 rot l2 2.5% ctrK, N=4097: rel L2 vs CPU 1.41425e-06
+    K3/V3 norot l2 2.5%, N=65: rel L2 vs CPU     1.79614e-07
+    K3/V3 norot l2 2.5%, N=4096: rel L2 vs CPU   1.58188e-06
+    K4/V3 rot l2 2.5% ctrK, N=65: rel L2 vs CPU  2.29173e-07
+    K4/V3 rot l2 2.5% ctrK, N=4096: rel L2 vs CPU 1.30888e-06
+    K8/V4 rot l2 2.5%, N=65: rel L2 vs CPU       2.29173e-07
+    K8/V4 rot l2 2.5%, N=4096: rel L2 vs CPU     1.70047e-06
+    K3/V3 Lloyd-Max rot l2 2.5% ctrK, N=4096: rel L2 vs CPU 3.8544e-07
+    K3/V3 rot no-rescue ctrK, N=4096: rel L2 vs CPU 1.26426e-06
+    K3/V3 rot small-norm 2.5% ctrK, N=4096: rel L2 vs CPU 1.21879e-06
+    K3/V3 rot l2 10% ctrK, N=4096: rel L2 vs CPU 1.08877e-06
+    K3/V3 rot l2 5% INT8 pool ctrK, N=65: rel L2 vs CPU 1.99391e-07
+    K3/V3 rot l2 5% INT8 pool ctrK, N=1000: rel L2 vs CPU 1.14639e-06
+    K3/V3 rot l2 5% INT8 pool ctrK, N=4096: rel L2 vs CPU 1.33443e-06
+    worst rel L2 over all profiles and lengths   1.70047e-06
+[  OK  ] attn.decode_matches_reference (1739 ms)
+[ RUN  ] attn.decode_long
+    N=65536: rel L2 vs CPU                       1.33487e-06
+    K rescued share                              0.0225024
+    V rescued share                              0.0224967
+[  OK  ] attn.decode_long (11541 ms)
+[ RUN  ] attn.decode_group_sizes
+    G=1 block kernel, N=65: rel L2 vs CPU        2.03619e-07
+    G=1 block kernel, N=1000: rel L2 vs CPU      9.33585e-07
+    G=1 block kernel, N=4097: rel L2 vs CPU      1.04714e-06
+    G=2 block kernel, N=65: rel L2 vs CPU        2.2495e-07
+    G=2 block kernel, N=1000: rel L2 vs CPU      1.25759e-06
+    G=2 block kernel, N=4097: rel L2 vs CPU      1.07798e-06
+    G=8 per-token kernel, N=65: rel L2 vs CPU    2.2741e-07
+    G=8 per-token kernel, N=1000: rel L2 vs CPU  2.76397e-07
+    G=8 per-token kernel, N=4097: rel L2 vs CPU  3.70742e-07
+    G=4 per-token kernel, N=65: rel L2 vs CPU    2.2959e-07
+    G=4 per-token kernel, N=1000: rel L2 vs CPU  2.76325e-07
+    G=4 per-token kernel, N=4097: rel L2 vs CPU  3.17034e-07
+[  OK  ] attn.decode_group_sizes (1828 ms)
+[ RUN  ] attn.decode_partials
+    N=4096, P=1: rel L2 vs CPU                   1.39756e-06
+    N=4096, P=16: rel L2 vs CPU                  1.57198e-06
+    N=4096, P=64: rel L2 vs CPU                  1.42487e-06
+    N=4096, P=256: rel L2 vs CPU                 1.46143e-06
+[  OK  ] attn.decode_partials (461 ms)
+[ RUN  ] attn.prefill_matches_reference
+    K3/V3 rot l2 2.5% ctrK: chunk of 300 at 0, rel L2 vs CPU 0.000565296
+    K3/V3 rot l2 2.5% ctrK: chunk of 512 at 1203, rel L2 vs CPU 0.0005782
+    K3/V3 rot l2 2.5% ctrK: chunk of 77 at 1715, rel L2 vs CPU 0.000525388
+    K3/V3 norot l2 2.5%: chunk of 300 at 0, rel L2 vs CPU 0.000628434
+    K3/V3 norot l2 2.5%: chunk of 512 at 1203, rel L2 vs CPU 0.00113727
+    K3/V3 norot l2 2.5%: chunk of 77 at 1715, rel L2 vs CPU 0.00111939
+    K3/V3 rot l2 5% int8-pool ctrK: chunk of 300 at 0, rel L2 vs CPU 0.000565296
+    K3/V3 rot l2 5% int8-pool ctrK: chunk of 512 at 1203, rel L2 vs CPU 0.00086825
+    K3/V3 rot l2 5% int8-pool ctrK: chunk of 77 at 1715, rel L2 vs CPU 0.000577581
+[  OK  ] attn.prefill_matches_reference (4673 ms)
+[ RUN  ] attn.restore_replays_exactly
+    rescuekv: question A after restore is bit-identical (1 = yes) 1
+    rescuekv: question A equals a fresh cache (1 = yes) 1
+    fp16: question A after restore is bit-identical (1 = yes) 1
+    fp16: question A equals a fresh cache (1 = yes) 1
+[  OK  ] attn.restore_replays_exactly (402 ms)
+[ RUN  ] attn.full_rescue_matches_fp16
+    N=1: decode rel L2, RescueKV (100% rescue) vs FP16 kernel 0.000327791
+    N=33: decode rel L2, RescueKV (100% rescue) vs FP16 kernel 0.000383076
+    N=64: decode rel L2, RescueKV (100% rescue) vs FP16 kernel 0.000429703
+    N=65: decode rel L2, RescueKV (100% rescue) vs FP16 kernel 0.000448891
+    N=1000: decode rel L2, RescueKV (100% rescue) vs FP16 kernel 0.000414713
+    N=4096: decode rel L2, RescueKV (100% rescue) vs FP16 kernel 0.000394288
+    N=4097: decode rel L2, RescueKV (100% rescue) vs FP16 kernel 0.000386898
+    prefill chunk of 512 at 1203: rel L2, RescueKV (100% rescue) vs FP16 kernel 0.00149838
+    worst decode rel L2 vs FP16                  0.000448891
+[  OK  ] attn.full_rescue_matches_fp16 (475 ms)
+[ RUN  ] cache.nonfinite_vectors_reach_the_output
+    fp16, NaN in K: outputs that hide it         0
+    fp16, NaN in K: outputs hit without seeing it 0
+    fp16, NaN in V: outputs that hide it         0
+    fp16, NaN in V: outputs hit without seeing it 0
+    rescuekv, NaN in K: outputs that hide it     0
+    rescuekv, NaN in K: outputs hit without seeing it 0
+    rescuekv, NaN in V: outputs that hide it     0
+    rescuekv, NaN in V: outputs hit without seeing it 0
+    int8, NaN in K: outputs that hide it         0
+    int8, NaN in K: outputs hit without seeing it 0
+    int8, NaN in V: outputs that hide it         0
+    int8, NaN in V: outputs hit without seeing it 0
+[  OK  ] cache.nonfinite_vectors_reach_the_output (2620 ms)
+[ RUN  ] cache.restore_takes_only_its_own_states
+[  OK  ] cache.restore_takes_only_its_own_states (133 ms)
+[ RUN  ] cache.refused_chunks_change_nothing
+[  OK  ] cache.refused_chunks_change_nothing (35 ms)
+[ RUN  ] cache.memory_estimate_equals_allocation
+    most rounding per buffer, bytes              4487.53
+[  OK  ] cache.memory_estimate_equals_allocation (15 ms)
+[ RUN  ] cache.failed_construction_frees_its_buffers
+    refused: buffer of 14302314496 bytes for kv exceeds maxBufferLength 14302248960
+[  OK  ] cache.failed_construction_frees_its_buffers (133 ms)
+[ RUN  ] machine.sha256
+[  OK  ] machine.sha256 (0 ms)
+[ RUN  ] machine.files_are_named_without_their_folder
+[  OK  ] machine.files_are_named_without_their_folder (0 ms)
+[ RUN  ] machine.engine_id_is_stable
+[  OK  ] machine.engine_id_is_stable (2 ms)
+79 tests, 0 failed
